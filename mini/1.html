@@ -1,0 +1,3690 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ede5d2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>紙境拓印</title>
+<style>
+:root{
+  --washi:#ede5d2; --slip:rgba(249,245,233,.9); --ink:#33261f; --ink2:rgba(51,38,31,.68);
+  --line:rgba(51,38,31,.28); --seal:#9d3326; --seal-ink:#f8ecd8;
+  --serif:"Noto Serif TC","Noto Serif CJK TC","Source Han Serif TC","Songti TC","PMingLiU",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--washi);color:var(--ink);font-family:var(--serif);
+  touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{position:fixed;inset:0}
+[hidden]{display:none!important}
+#stage{position:fixed;left:0;top:0;display:block;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:none}
+button:focus-visible,#start:focus-visible,input:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
+h1,h2,h3{font-weight:700}
+.sub{font-size:12px;line-height:1.7;color:var(--ink2)}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+.row.start{justify-content:flex-start}
+
+/* 紙籤按鈕 */
+.slip{position:relative;min-height:36px;padding:6px 10px;font-size:13px;line-height:1.35;letter-spacing:.04em;white-space:nowrap;
+  background:var(--slip);border:1px solid var(--line);border-radius:3px}
+.slip::after{content:'';position:absolute;left:0;right:0;top:-4px;bottom:-4px}
+.slip:active{background:#e9dec3}
+.slip.primary{background:var(--ink);border-color:var(--ink);color:#f6eeda}
+.slip.primary:active{background:#55423a}
+.slip.faint{opacity:.62}
+.slip.faint[aria-expanded="true"]{opacity:1}
+.slip.on{border-color:var(--seal);box-shadow:inset 0 0 0 1px var(--seal)}
+.slip:disabled{opacity:.42;cursor:default}
+
+/* 上緣：進度印章與工具 */
+#hud{position:fixed;inset:0;z-index:2;pointer-events:none}
+#hud button{pointer-events:auto}
+#top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:4px;
+  padding:calc(9px + env(safe-area-inset-top)) 8px 0}
+#seals,#tools{display:flex;gap:4px}
+#tools .slip{padding-left:7px;padding-right:7px}
+.seal{position:relative;width:33px;height:38px;overflow:hidden;background:var(--slip);border:1.5px solid var(--line);border-radius:5px}
+.seal i{position:absolute;left:0;right:0;bottom:0;height:calc(var(--p,0) * 100%);background:rgba(157,51,38,.3);transition:height .25s}
+.seal b{position:relative;display:block;font-size:17px;line-height:35px;color:var(--ink2)}
+.seal.awake{background:var(--seal);border-color:var(--seal);box-shadow:inset 0 0 0 2px rgba(248,236,216,.55);transform:rotate(-4deg)}
+.seal.awake i{height:0}
+.seal.awake b{color:var(--seal-ink)}
+.seal.stamping{animation:stamp .55s cubic-bezier(.2,1.4,.4,1)}
+@keyframes stamp{0%{transform:scale(2.1) rotate(-14deg);opacity:0}55%{opacity:1}100%{transform:scale(1) rotate(-4deg)}}
+.hold{position:relative;overflow:hidden}
+.hold i{position:absolute;inset:0;background:rgba(157,51,38,.34);transform:scaleX(0);transform-origin:left}
+.hold.holding i{transform:scaleX(1);transition:transform .9s linear}
+.hold span{position:relative}
+.hold em{font-style:normal}
+@media (max-width:399px){.hold em{display:none}}
+
+/* 下緣：顏料碟 */
+#bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:0 8px calc(10px + env(safe-area-inset-bottom))}
+#chips{display:flex;gap:8px}
+#chips .slip{box-shadow:0 4px 10px -6px rgba(40,28,18,.6)}
+#media{position:relative;display:flex;justify-content:center;gap:11px;width:100%;padding-top:6px}
+.dish{width:52px;height:52px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);
+  background:radial-gradient(circle at 40% 34%,#fcf9ef,#e9dfc6 72%,#d6c9a8);transition:transform .18s}
+.dish svg{width:32px;height:32px}
+.dish.on{transform:translateY(-6px);border:2px solid var(--seal);box-shadow:0 8px 10px -7px rgba(51,38,31,.7)}
+.mute{position:absolute;right:1px;top:15px;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;opacity:.7}
+.mute::after{content:'';position:absolute;inset:-5px}
+.mute svg{width:21px;height:21px}
+.mute .cross{display:none}
+.mute[aria-pressed="true"] .cross{display:inline}
+.mute[aria-pressed="true"] .waves{display:none}
+
+#toast{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top));z-index:9;width:max-content;max-width:calc(100% - 32px);
+  padding:8px 14px;font-size:14px;line-height:1.6;text-align:center;color:#f6eeda;background:rgba(51,38,31,.88);border-radius:3px;
+  opacity:0;pointer-events:none;transform:translate(-50%,-6px);transition:opacity .25s,transform .25s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* 調校面板：停在顏料碟上方，上半張紙照常可以拓 */
+#panel{position:fixed;left:6px;right:6px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:5;max-height:42vh;overflow-y:auto;
+  touch-action:pan-y;overscroll-behavior:contain;padding:0 14px 14px;font-size:13px;line-height:1.6;
+  background:rgba(247,242,228,.93);border:1px solid var(--line);border-radius:4px;box-shadow:0 10px 30px -14px rgba(30,20,12,.55)}
+#panel button{touch-action:pan-y}
+#panel header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:8px 0 6px;background:#f6f1e3}
+#panel h2{font-size:15px}
+#panel h3{font-size:14px;margin:12px 0 4px;padding-top:10px;border-top:1px solid var(--line)}
+.field{display:grid;grid-template-columns:1fr auto;align-items:baseline;padding:3px 0}
+.field output{font-variant-numeric:tabular-nums;color:var(--ink2)}
+.field input{grid-column:1 / -1;width:100%;height:30px;accent-color:var(--seal);touch-action:pan-y}
+#stats{font-variant-numeric:tabular-nums}
+#wakeButtons{margin:6px 0 8px}
+.check{display:flex;align-items:center;gap:8px;padding:6px 0}
+.check input{width:19px;height:19px;accent-color:var(--seal)}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0}
+#panel .row.start{margin-top:8px}
+#copyBox{width:100%;margin-top:8px;padding:6px;font:12px/1.5 monospace;border:1px solid var(--line);background:#fffdf5;
+  -webkit-user-select:text;user-select:text}
+@media (min-width:760px){
+  #panel{left:auto;right:10px;top:56px;bottom:10px;width:330px;max-height:none}
+}
+
+/* 完成卡片 */
+#finish{position:fixed;left:12px;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:4;max-width:420px;margin:0 auto;
+  padding:15px 14px 14px;text-align:center;background:rgba(249,244,232,.95);border:1px solid var(--line);border-radius:4px;
+  box-shadow:0 16px 34px -18px rgba(30,20,12,.65)}
+#finish .stamp{position:absolute;right:14px;top:-22px;width:34px;padding:6px 0;writing-mode:vertical-rl;font-size:17px;font-weight:700;
+  letter-spacing:.1em;line-height:34px;display:flex;align-items:center;justify-content:center;height:52px;
+  color:var(--seal-ink);background:var(--seal);border-radius:4px;box-shadow:inset 0 0 0 2px rgba(248,236,216,.55);transform:rotate(-5deg)}
+#finish h2{font-size:19px;letter-spacing:.12em}
+#finish p{margin:5px 0 12px;font-size:13px;color:var(--ink2)}
+
+/* 畫冊 */
+#album{position:fixed;inset:0;z-index:6;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;background:var(--washi);
+  padding:calc(10px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom))}
+#album button{touch-action:pan-y}
+#album header{display:flex;justify-content:space-between;align-items:center;max-width:720px;margin:0 auto 12px}
+#album h2{font-size:22px;letter-spacing:.2em}
+#albumNow{max-width:720px;margin:0 auto;padding:11px 12px;font-size:14px;line-height:1.7;border:1px dashed var(--line)}
+#albumNow .row{margin-top:8px;justify-content:flex-start}
+#albumList{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:14px;max-width:720px;margin:14px auto}
+.leaf{padding:7px 7px 9px;background:#f9f5ea;border:1px solid var(--line)}
+.leaf img{display:block;width:100%;aspect-ratio:848 / 1352;object-fit:cover;-webkit-user-drag:none}
+.leaf time{display:block;padding:6px 0;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.leaf .row{gap:6px}
+.leaf .row .slip{flex:1}
+#album > .sub{max-width:720px;margin:0 auto;text-align:center}
+
+/* 雨聲小窗 */
+#dim{position:fixed;inset:0;z-index:3;background:#000;opacity:.62;pointer-events:none}
+#winui{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;flex-direction:column;align-items:center;gap:9px;
+  padding:34px 12px calc(14px + env(safe-area-inset-bottom));color:#efe3c8;
+  background:linear-gradient(rgba(12,9,7,0),rgba(12,9,7,.88) 30%);transition:opacity .5s}
+#winui.quiet{opacity:0;pointer-events:none}
+#winui .slip{color:#efe3c8;background:rgba(255,243,215,.1);border-color:rgba(255,236,200,.32)}
+#winui .slip.on{background:rgba(255,236,200,.24);border-color:#e7c88f;box-shadow:none}
+#winui .slip.primary{color:#1b140f;background:#efe3c8}
+#winStatus{font-size:13px;letter-spacing:.14em;font-variant-numeric:tabular-nums}
+#night{position:fixed;inset:0;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  color:#b6a98f;background:#07060a;animation:fadein 5s}
+#night p{writing-mode:vertical-rl;font-size:32px;letter-spacing:.5em}
+#night small{font-size:12px;opacity:.6}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+
+/* 開場 */
+#start{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;
+  cursor:pointer;touch-action:manipulation;transition:opacity .7s;
+  background:radial-gradient(ellipse 85% 62% at 50% 46%,rgba(240,233,216,.95) 0%,rgba(237,229,210,.84) 55%,rgba(237,229,210,.28) 100%)}
+#start.gone{opacity:0;pointer-events:none}
+#start .title{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:16px;margin-bottom:10px}
+#start h1{writing-mode:vertical-rl;font-size:clamp(40px,12vw,60px);line-height:1.1;letter-spacing:.2em}
+#start .aside{display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:6px}
+#start .aside p{writing-mode:vertical-rl;font-size:14px;letter-spacing:.14em;color:var(--ink2)}
+#start .aside span{width:30px;height:30px;display:grid;place-items:center;font-size:16px;font-weight:700;color:var(--seal-ink);
+  background:var(--seal);border-radius:4px;box-shadow:inset 0 0 0 1.5px rgba(248,236,216,.55);transform:rotate(-4deg)}
+#startMsg{min-height:1.8em;padding:0 20px;font-size:16px;line-height:1.8;letter-spacing:.08em;text-align:center}
+#start.ready #startMsg{animation:breathe 2.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.45}}
+#nojs{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:32px;font-size:17px;
+  line-height:2;text-align:center;background:var(--washi)}
+
+@media (max-width:344px){
+  .seal{width:29px;height:35px}
+  .seal b{font-size:15px;line-height:32px}
+  #tools .slip{font-size:12px;padding-left:5px;padding-right:5px}
+  .dish{width:47px;height:47px}
+  #media{gap:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  .seal.stamping,#start.ready #startMsg,#night{animation:none}
+}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="畫紙，用手指塗抹顯影"></canvas>
+
+<div id="hud" hidden>
+  <div id="top">
+    <div id="seals" aria-label="甦醒進度">
+      <button class="seal" data-id="cloud"><i></i><b>雲</b></button>
+      <button class="seal" data-id="eaves"><i></i><b>簷</b></button>
+      <button class="seal" data-id="wheel"><i></i><b>輪</b></button>
+      <button class="seal" data-id="lantern"><i></i><b>燈</b></button>
+      <button class="seal" data-id="cat" hidden><i></i><b>貓</b></button>
+    </div>
+    <div id="tools">
+      <button id="btnAlbum" class="slip">畫冊</button>
+      <button id="btnReset" class="slip hold" aria-label="按住重置畫布"><i></i><span>重置<em>畫布</em></span></button>
+      <button id="btnTune" class="slip faint" aria-expanded="false">⚙️ 調校</button>
+    </div>
+  </div>
+  <div id="bottom">
+    <div id="chips">
+      <button id="chipTilt" class="slip" hidden>啟用傾斜互動</button>
+      <button id="chipWindow" class="slip primary" hidden>開小窗聽雨</button>
+    </div>
+    <div id="media">
+      <button class="dish" data-m="finger" aria-label="指尖，只摸紙不上色">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="1.7" d="M13.5 29v-4.5l-4.3-5.4c-1.3-1.8 1-3.6 2.5-2.1l2.1 2.1V9.6a1.8 1.8 0 0 1 3.6 0v6.8c.2-1.9 3.2-1.8 3.2.2v1c.2-1.8 3.1-1.7 3.1.3v1c.3-1.6 2.9-1.5 2.9.4v4c0 2.5-1.3 3.7-1.8 5.7"/><path stroke-width="1.3" opacity=".5" d="M10.6 10.6a5 5 0 0 1 9.8-1.4M8.1 10.4a7.6 7.6 0 0 1 14.9-2"/></svg>
+      </button>
+      <button class="dish" data-m="crayon" aria-label="溫潤蠟筆">
+        <svg viewBox="0 0 32 32"><g transform="rotate(42 16 16)"><path fill="#b94d28" d="M12.4 8.6 16 1.8l3.6 6.8z"/><rect x="12.4" y="8.6" width="7.2" height="20" rx="1.4" fill="#e0873a"/><rect x="12.4" y="13" width="7.2" height="11" fill="#f1d59d"/><path stroke="#8a4320" stroke-width="1.1" d="M12.4 15.2h7.2M12.4 21.8h7.2"/></g></svg>
+      </button>
+      <button class="dish" data-m="charcoal" aria-label="沙沙炭筆">
+        <svg viewBox="0 0 32 32"><path fill="#342c2e" d="M5.6 22.8 21 5.2l5.2 3.4-.7 3.4-14.8 16-4.8-1.8z"/><path stroke="#85767a" stroke-width="1.1" stroke-linecap="round" d="m9 22.6 11.6-12.8M12.2 24.6l11.4-12"/><g fill="#342c2e"><circle cx="22.5" cy="25" r="1.2"/><circle cx="18" cy="28.4" r=".8"/><circle cx="27" cy="20.6" r=".8"/></g></svg>
+      </button>
+      <button class="dish" data-m="gold" aria-label="微光金箔粉">
+        <svg viewBox="0 0 32 32"><path fill="#bd8f2a" d="M13 3c1 6.4 3.4 8.8 9.8 9.8-6.4 1-8.8 3.4-9.8 9.8-1-6.4-3.4-8.8-9.8-9.8C9.600 11.800 12 9.400 13 3z"/><path fill="#9a701b" d="M23 17.4c.6 3.7 2 5.1 5.7 5.7-3.700.6-5.100 2-5.700 5.700-.600-3.700-2-5.100-5.700-5.700 3.700-.600 5.100-2 5.700-5.700z"/><g fill="#caa23f"><circle cx="8" cy="25.4" r="1.7"/><circle cx="13.6" cy="28.6" r="1"/><circle cx="26" cy="7.6" r="1.4"/></g></svg>
+      </button>
+      <button id="btnMute" class="mute" aria-pressed="false" aria-label="靜音">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path fill="currentColor" stroke="none" d="M3.5 9h3.700L12 4.800v14.400L7.200 15H3.500z"/><path class="waves" d="M15.2 9a4.4 4.4 0 0 1 0 6M17.900 6.500a8 8 0 0 1 0 11"/><path class="cross" d="m15.5 9.5 5 5m0-5-5 5"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<section id="panel" hidden aria-label="調校面板">
+  <header><h2>⚙️ 調校</h2><button id="panelClose" class="slip">收合</button></header>
+  <div id="sliders"></div>
+  <h3>檢核工具</h3>
+  <p id="stats"></p>
+  <p class="sub">不用塗滿也能試連鎖：點一樣直接喚醒，順序隨意。</p>
+  <div class="row start" id="wakeButtons"></div>
+  <label class="check"><input type="checkbox" id="chkReveal"> 顯示藏線（找位置用）</label>
+  <div class="line"><span id="vibStatus"></span><button id="btnVibTest" class="slip">測試震動</button></div>
+  <div class="line"><span id="tiltStatus"></span><button id="btnTilt" class="slip">啟用傾斜</button></div>
+  <p id="perf" class="sub"></p>
+  <div class="row start"><button id="btnCopy" class="slip primary">複製參數</button><button id="btnDefaults" class="slip">恢復預設值</button></div>
+  <textarea id="copyBox" readonly hidden rows="4"></textarea>
+</section>
+
+<section id="finish" hidden aria-label="完成">
+  <div class="stamp" aria-hidden="true">聽雨</div>
+  <h2>雨夜茶屋醒了</h2>
+  <p>這一張的濃淡，是你一筆一筆拓出來的。</p>
+  <div class="row">
+    <button id="fSave" class="slip primary">收進畫冊</button>
+    <button id="fWindow" class="slip">開小窗聽雨</button>
+    <button id="fStay" class="slip">再看一會</button>
+  </div>
+</section>
+
+<section id="album" hidden aria-label="畫冊">
+  <header><h2>畫冊</h2><button id="albumClose" class="slip">回到畫紙</button></header>
+  <div id="albumNow"></div>
+  <ul id="albumList"></ul>
+  <p class="sub">作品只存在這個瀏覽器裡，清除瀏覽資料時會一起消失。</p>
+</section>
+
+<div id="dim" hidden></div>
+<section id="winui" hidden aria-label="雨聲小窗">
+  <p id="winStatus">雨聲小窗</p>
+  <div class="row" id="timers">
+    <button class="slip" data-min="15">15 分</button>
+    <button class="slip" data-min="30">30 分</button>
+    <button class="slip" data-min="60">60 分</button>
+    <button class="slip on" data-min="0">不限時</button>
+  </div>
+  <div class="row">
+    <button id="winDim" class="slip" aria-pressed="false">調暗畫面</button>
+    <button id="winBack" class="slip primary">回到畫紙</button>
+  </div>
+</section>
+<div id="night" hidden><p>晚安</p><small>輕點畫面返回</small></div>
+
+<div id="start" role="button" tabindex="0">
+  <div class="title">
+    <h1>紙境拓印</h1>
+    <div class="aside"><p lang="en">Whispering Relief</p><span aria-hidden="true">拓</span></div>
+  </div>
+  <p id="startMsg">鋪紙中…</p>
+  <p class="sub">戴上耳機，聽得更清楚</p>
+</div>
+
+<noscript><div id="nojs">目前的開啟方式停用了程式。請改用 Chrome 或 Safari 開啟這個檔案。</div></noscript>
+
+<script>
+'use strict';
+/* ---------- 基本工具 ---------- */
+const DW = 900, DH = 1500;                       // 設計座標尺寸
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeNoise(seed) {
+  const rng = mulberry32(seed), N = 256, tab = new Float32Array(N * N);
+  for (let i = 0; i < tab.length; i++) tab[i] = rng();
+  const at = (x, y) => tab[((y & 255) << 8) | (x & 255)];
+  return function (x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    return lerp(lerp(at(xi, yi), at(xi + 1, yi), u), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v);
+  };
+}
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+}
+const get2d = (c, opts) => c.getContext('2d', opts);
+
+/* Catmull-Rom 曲線取樣：回傳等距點 [[x,y],...] */
+function sampleCurve(pts, step = 5, closed = false, sharp = false) {
+  const out = [], n = pts.length;
+  const P = i => (closed ? pts[(i + n) % n] : pts[clamp(i, 0, n - 1)]);
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const k = Math.max(1, Math.ceil(len / step));
+    for (let j = 0; j < k; j++) {
+      const t = j / k;
+      if (sharp) { out.push([lerp(p1[0], p2[0], t), lerp(p1[1], p2[1], t)]); continue; }
+      const t2 = t * t, t3 = t2 * t, q = [0, 0];
+      for (let d = 0; d < 2; d++) {
+        q[d] = 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * t +
+          (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 +
+          (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3);
+      }
+      out.push(q);
+    }
+  }
+  if (!closed) out.push(pts[n - 1].slice());
+  return out;
+}
+
+/* 由點陣建立 Path2D（closed 預設 true） */
+function pathFrom(pts, { smoothCurve = false, closed = true } = {}) {
+  const s = smoothCurve ? sampleCurve(pts, 6, closed) : pts;
+  const p = new Path2D();
+  s.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
+  if (closed) p.closePath();
+  return p;
+}
+const ellipsePath = (x, y, rx, ry, rot = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, rot, 0, TAU); return p; };
+const rectPath = (x, y, w, h) => { const p = new Path2D(); p.rect(x, y, w, h); return p; };
+
+/* ---------- 和紙紋理 ---------- */
+const PAPER_BASE = '#ede5d2';
+
+function noiseTile(size, seed, fn) {
+  const c = makeCanvas(size, size), g = get2d(c), img = g.createImageData(size, size), rng = mulberry32(seed);
+  for (let i = 0; i < size * size; i++) {
+    const [r, gg, b, a] = fn(rng);
+    img.data[i * 4] = r; img.data[i * 4 + 1] = gg; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = a;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+/* c：像素畫布；k：每 CSS px 的像素數 */
+function paintPaper(c, k, seed = 5) {
+  const w = c.width, h = c.height, g = get2d(c), rng = mulberry32(seed), nz = makeNoise(seed + 1);
+  g.fillStyle = PAPER_BASE;
+  g.fillRect(0, 0, w, h);
+
+  // 雲狀厚薄不均
+  const mw = Math.ceil(w / (6 * k)) + 1, mh = Math.ceil(h / (6 * k)) + 1;
+  const m = makeCanvas(mw, mh), mg = get2d(m), img = mg.createImageData(mw, mh);
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+    const v = nz(x * 0.07, y * 0.07) * 0.65 + nz(x * 0.21 + 40, y * 0.21) * 0.35 - 0.5;
+    const i = (y * mw + x) * 4, up = v > 0;
+    img.data[i] = up ? 255 : 128; img.data[i + 1] = up ? 251 : 104; img.data[i + 2] = up ? 238 : 70;
+    img.data[i + 3] = Math.min(255, Math.abs(v) * (up ? 125 : 62));
+  }
+  mg.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(m, 0, 0, w, h);
+
+  // 細顆粒
+  const grain = noiseTile(256, seed + 2, r => {
+    const v = r();
+    return v < 0.5 ? [110, 90, 62, (0.5 - v) * 46] : [255, 253, 244, (v - 0.5) * 70];
+  });
+  g.fillStyle = g.createPattern(grain, 'repeat');
+  g.fillRect(0, 0, w, h);
+
+  // 楮皮纖維
+  const area = (w * h) / (k * k);
+  g.lineCap = 'round';
+  const fiber = (len, wd, style) => {
+    const x = rng() * w, y = rng() * h, a = rng() * TAU, bend = (rng() - 0.5) * len * 0.7;
+    const dx = Math.cos(a) * len * k, dy = Math.sin(a) * len * k;
+    g.strokeStyle = style; g.lineWidth = wd * k;
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + dx / 2 - Math.sin(a) * bend * k, y + dy / 2 + Math.cos(a) * bend * k, x + dx, y + dy);
+    g.stroke();
+  };
+  for (let i = 0; i < area / 520; i++) {
+    const light = rng() < 0.55;
+    fiber(4 + rng() * 20, 0.35 + rng() * 0.55, light
+      ? `rgba(255,253,245,${0.25 + rng() * 0.4})`
+      : `rgba(126,104,72,${0.07 + rng() * 0.15})`);
+  }
+  for (let i = 0; i < area / 9000; i++) fiber(35 + rng() * 80, 0.5 + rng() * 0.5, `rgba(133,108,72,${0.08 + rng() * 0.12})`);
+  for (let i = 0; i < area / 3800; i++) {
+    g.fillStyle = `rgba(104,80,52,${0.12 + rng() * 0.3})`;
+    g.beginPath(); g.arc(rng() * w, rng() * h, (0.25 + rng() * 0.75) * k, 0, TAU); g.fill();
+  }
+
+  // 邊緣微暗
+  const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.58);
+  vg.addColorStop(0, 'rgba(120,96,60,0)');
+  vg.addColorStop(1, 'rgba(120,96,60,0.13)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, w, h);
+}
+
+/* ---------- 水墨淡彩繪圖工具 ---------- */
+const INK = '#2a2029';
+const ART_NOISE = makeNoise(77);
+
+/* 有粗細變化的毛筆線 */
+function inkLine(ctx, pts, w, o = {}) {
+  const { sharp = false, closed = false, color = INK, alpha = 1, taper = true, jitter = 0.45 } = o;
+  const s = sampleCurve(pts, 3.5, closed, sharp);
+  const n = s.length;
+  if (n < 2) return;
+  const seed = (Math.abs(pts[0][0] * 7.3 + pts[0][1] * 3.1)) % 97;
+  const L = [0];
+  for (let i = 1; i < n; i++) L.push(L[i - 1] + Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]));
+  const total = L[n - 1] || 1, left = [], right = [];
+  let lastHW = w / 2;
+  for (let i = 0; i < n; i++) {
+    const a = s[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = s[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+    let tx = b[0] - a[0], ty = b[1] - a[1];
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    let tw = 1;
+    if (taper && !closed) {
+      const t = Math.min(20, total * 0.3);
+      tw = 0.38 + 0.62 * Math.min(1, L[i] / t, (total - L[i]) / t);
+    }
+    const hw = w * 0.5 * tw * (0.74 + 0.52 * ART_NOISE(L[i] * 0.07 + seed, seed * 0.31));
+    const jx = (ART_NOISE(L[i] * 0.045 + seed * 1.7, 3.1) - 0.5) * jitter * 2;
+    const jy = (ART_NOISE(L[i] * 0.045 + seed * 2.9, 9.7) - 0.5) * jitter * 2;
+    left.push([s[i][0] - ty * hw + jx, s[i][1] + tx * hw + jy]);
+    right.push([s[i][0] + ty * hw + jx, s[i][1] - tx * hw + jy]);
+    lastHW = hw;
+  }
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  left.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  if (closed) { ctx.closePath(); ctx.moveTo(right[n - 1][0], right[n - 1][1]); }
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+  ctx.closePath();
+  ctx.fill();
+  if (!closed) {
+    for (const [p, r] of [[s[0], Math.hypot(left[0][0] - right[0][0], left[0][1] - right[0][1]) / 2], [s[n - 1], lastHW]]) {
+      ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(0.3, r), 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+const ringPts = (cx, cy, rx, ry, n = 28) =>
+  Array.from({ length: n }, (_, i) => [cx + Math.cos(i / n * TAU) * rx, cy + Math.sin(i / n * TAU) * ry]);
+const arcPts = (cx, cy, r, a0, a1, n = 16, ry = r) =>
+  Array.from({ length: n + 1 }, (_, i) => { const a = lerp(a0, a1, i / n); return [cx + Math.cos(a) * r, cy + Math.sin(a) * ry]; });
+const inkRing = (ctx, cx, cy, rx, ry, w, o = {}) => inkLine(ctx, ringPts(cx, cy, rx, ry), w, { ...o, closed: true });
+const inkArc = (ctx, cx, cy, r, a0, a1, w, o = {}) => inkLine(ctx, arcPts(cx, cy, r, a0, a1, 16, o.ry || r), w, o);
+const inkSeg = (ctx, x0, y0, x1, y1, w, o = {}) => inkLine(ctx, [[x0, y0], [x1, y1]], w, { sharp: true, ...o });
+const inkPoly = (ctx, pts, w, o = {}) => inkLine(ctx, pts, w, { sharp: true, closed: true, ...o });
+
+function linear(ctx, x0, y0, x1, y1, stops) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  stops.forEach(s => g.addColorStop(s[0], s[1]));
+  return g;
+}
+function radial(ctx, x, y, r0, r1, stops) {
+  const g = ctx.createRadialGradient(x, y, r0, x, y, r1);
+  stops.forEach(s => g.addColorStop(s[0], s[1]));
+  return g;
+}
+function glowDot(ctx, x, y, r, rgb, a) {
+  ctx.fillStyle = radial(ctx, x, y, 0, r, [[0, `rgba(${rgb},${a})`], [1, `rgba(${rgb},0)`]]);
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+/* 水彩平塗：底色、斑駁、邊緣積色 */
+function wash(ctx, path, fill, box, o = {}) {
+  const { seed = 3, blot = 16, light = '255,244,222', dark = '22,18,44', la = 0.14, da = 0.15, edge = 0.28 } = o;
+  const rng = mulberry32(seed * 131 + 7);
+  ctx.save();
+  ctx.fillStyle = fill;
+  ctx.fill(path);
+  ctx.clip(path);
+  const [x, y, w, h] = box, base = Math.max(14, Math.min(w, h));
+  for (let i = 0; i < blot; i++) {
+    const up = rng() < 0.5;
+    glowDot(ctx, x + rng() * w, y + rng() * h, base * (0.12 + rng() * 0.4), up ? light : dark, (up ? la : da) * (0.5 + rng() * 0.7));
+  }
+  if (edge > 0) {
+    ctx.strokeStyle = `rgba(${dark},${edge * 0.55})`; ctx.lineWidth = 9; ctx.stroke(path);
+    ctx.strokeStyle = `rgba(${dark},${edge})`; ctx.lineWidth = 3; ctx.stroke(path);
+  }
+  ctx.restore();
+}
+
+/* 顏料沉澱顆粒（在像素空間套用） */
+function granulate(canvas, strength = 1) {
+  const g = get2d(canvas);
+  const tile = noiseTile(256, 911, r => {
+    const v = r();
+    return v < 0.5 ? [24, 18, 36, (0.5 - v) * 84 * strength] : [255, 248, 232, (v - 0.5) * 66 * strength];
+  });
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = g.createPattern(tile, 'repeat');
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.restore();
+}
+
+/* ---------- 背景：夜空、月、遠山、杉樹、地面 ---------- */
+const knockout = (ctx, path) => { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fill(path); ctx.restore(); };
+
+const MOON = { x: 722, y: 170, r: 50 };
+const FAR_RIDGE = [[-10, 650], [70, 606], [150, 578], [232, 624], [300, 648], [392, 590], [468, 558], [562, 616], [642, 636], [722, 578], [800, 546], [910, 606]];
+const NEAR_RIDGE = [[-10, 728], [92, 668], [180, 702], [262, 740], [352, 692], [452, 722], [545, 696], [642, 744], [762, 668], [842, 692], [910, 656]];
+const GROUND_TOP = [[-10, 884], [62, 858], [132, 888], [222, 872], [322, 904], [470, 896], [640, 912], [790, 886], [910, 902]];
+const under = (ridge, bottom) => pathFrom(sampleCurve(ridge, 6).concat([[910, bottom], [-10, bottom]]));
+
+function cedarPts(x, baseY, h, w) {
+  const L = [], R = [], tiers = 7;
+  for (let i = 1; i <= tiers; i++) {
+    const t = i / tiers, y = baseY - h + h * t, hw = w * (0.18 + 0.82 * t) / 2;
+    L.push([x - hw, y + 6], [x - hw * 0.45, y - 6]);
+    R.push([x + hw, y + 6], [x + hw * 0.45, y - 6]);
+  }
+  return [[x, baseY - h - 8]].concat(L, [[x, baseY + 4]], R.reverse());
+}
+const CEDARS = [[34, 892, 205, 96], [96, 900, 140, 72], [838, 906, 250, 108], [776, 904, 150, 70], [890, 912, 175, 84]];
+
+function skyColor(ctx) {
+  ctx.fillStyle = linear(ctx, 0, 0, 0, 860, [[0, '#1b2446'], [0.34, '#2c3a63'], [0.68, '#55668f'], [0.86, '#8e97b0'], [1, '#6e7790']]);
+  ctx.fillRect(0, 0, DW, 940);
+  wash(ctx, rectPath(0, 0, DW, 900), 'rgba(0,0,0,0)', [0, 0, DW, 820], { seed: 4, blot: 46, la: 0.1, da: 0.2, edge: 0 });
+  // 雨前的斜向雲絮
+  const rng = mulberry32(19);
+  for (let i = 0; i < 26; i++) {
+    const x = rng() * DW, y = 60 + rng() * 480;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-0.07); ctx.scale(4.6, 1);
+    glowDot(ctx, 0, 0, 14 + rng() * 22, '176,188,220', 0.07 + rng() * 0.09);
+    ctx.restore();
+  }
+  // 朧月
+  glowDot(ctx, MOON.x, MOON.y, 150, '222,222,206', 0.34);
+  ctx.save();
+  ctx.fillStyle = radial(ctx, MOON.x - 12, MOON.y - 14, 4, MOON.r, [[0, '#f6efd2'], [1, '#d6d1b8']]);
+  ctx.fill(ellipsePath(MOON.x, MOON.y, MOON.r, MOON.r));
+  glowDot(ctx, MOON.x + 14, MOON.y + 6, 24, '150,150,160', 0.28);
+  glowDot(ctx, MOON.x - 18, MOON.y + 18, 15, '150,150,160', 0.22);
+  for (let i = 0; i < 3; i++) {
+    ctx.save(); ctx.translate(MOON.x - 26 + i * 30, MOON.y + 8 + i * 17); ctx.scale(6, 1);
+    glowDot(ctx, 0, 0, 12, '60,74,112', 0.55); ctx.restore();
+  }
+  ctx.restore();
+}
+
+function mountainColor(ctx) {
+  wash(ctx, under(FAR_RIDGE, 940), linear(ctx, 0, 545, 0, 800, [[0, '#33456f'], [1, '#7a86a6']]), [0, 540, DW, 280], { seed: 8, blot: 22 });
+  for (const [y, a] of [[700, 0.34], [655, 0.2]]) {
+    for (let i = 0; i < 7; i++) {
+      ctx.save(); ctx.translate(40 + i * 145, y + ((i * 37) % 30)); ctx.scale(4.2, 1);
+      glowDot(ctx, 0, 0, 34, '206,214,234', a); ctx.restore();
+    }
+  }
+  wash(ctx, under(NEAR_RIDGE, 940), linear(ctx, 0, 660, 0, 900, [[0, '#233150'], [1, '#4a5672']]), [0, 655, DW, 260], { seed: 12, blot: 24 });
+  for (let i = 0; i < 6; i++) {
+    ctx.save(); ctx.translate(70 + i * 170, 808 + ((i * 53) % 26)); ctx.scale(4.6, 1);
+    glowDot(ctx, 0, 0, 30, '188,198,220', 0.27); ctx.restore();
+  }
+  CEDARS.forEach(([x, y, h, w], i) => {
+    wash(ctx, pathFrom(cedarPts(x, y, h, w)), linear(ctx, 0, y - h, 0, y, [[0, '#22364a'], [1, '#18242f']]), [x - w / 2, y - h, w, h], { seed: 20 + i, blot: 12, light: '120,170,160', la: 0.16 });
+  });
+}
+
+function groundColor(ctx) {
+  wash(ctx, under(GROUND_TOP, 1505), linear(ctx, 0, 860, 0, 1500, [[0, '#28383b'], [0.36, '#3d443c'], [0.78, '#56604a'], [1, '#6c735a']]), [0, 860, DW, 640], { seed: 31, blot: 60, light: '196,200,150', la: 0.13 });
+  // 矮樹叢
+  const rng = mulberry32(44);
+  for (let i = 0; i < 46; i++) {
+    const x = rng() * DW, y = 888 + rng() * 74, r = 13 + rng() * 30;
+    ctx.fillStyle = ['#233a36', '#2e473b', '#1d2f31'][i % 3];
+    ctx.fill(ellipsePath(x, y, r, r * 0.62));
+    glowDot(ctx, x - r * 0.25, y - r * 0.28, r * 0.7, '130,170,130', 0.2);
+  }
+}
+
+function skyLines(ctx, major) {
+  inkArc(ctx, MOON.x, MOON.y, MOON.r, -0.2, TAU * 0.8, 2.4);
+  if (!major) inkArc(ctx, MOON.x, MOON.y, MOON.r + 11, 2.5, 4.3, 1.1, { alpha: 0.7 });
+  // 遠山
+  knockout(ctx, under(FAR_RIDGE, 940));
+  inkLine(ctx, FAR_RIDGE, 3);
+  if (!major) {
+    inkLine(ctx, [[150, 580], [172, 612], [166, 640], [190, 668]], 1.4, { alpha: 0.75 });
+    inkLine(ctx, [[468, 560], [446, 590], [458, 622], [430, 652]], 1.4, { alpha: 0.75 });
+    inkLine(ctx, [[800, 548], [822, 580], [812, 604], [838, 634]], 1.4, { alpha: 0.75 });
+  }
+  knockout(ctx, under(NEAR_RIDGE, 940));
+  inkLine(ctx, NEAR_RIDGE, 3.2);
+  if (!major) {
+    for (let i = 0; i < 16; i++) {
+      const x = 30 + i * 57, y = 750 + ((i * 41) % 70);
+      inkArc(ctx, x, y, 17 + (i % 3) * 5, Math.PI * 1.12, Math.PI * 1.88, 1.2, { alpha: 0.65 });
+    }
+  }
+  CEDARS.forEach(([x, y, h, w]) => {
+    const pts = cedarPts(x, y, h, w);
+    knockout(ctx, pathFrom(pts));
+    inkPoly(ctx, pts, 2.2);
+    if (!major) {
+      inkSeg(ctx, x, y - h + 4, x, y, 1.3, { alpha: 0.7 });
+      for (let t = 0.24; t < 0.95; t += 0.14) inkLine(ctx, [[x - w * t * 0.34, y - h + h * t + 9], [x, y - h + h * t - 5], [x + w * t * 0.34, y - h + h * t + 9]], 1.2, { alpha: 0.65 });
+    }
+  });
+  // 地面稜線
+  knockout(ctx, under(GROUND_TOP, 1505));
+  inkLine(ctx, GROUND_TOP, 2.6);
+}
+
+/* ---------- 溪水、石頭、紫陽花、竹子 ---------- */
+const WATERLINE = 1122;
+const POOL = [[-10, 1114], [90, 1106], [200, 1118], [322, 1112], [372, 1160], [338, 1196], [430, 1208], [560, 1196], [700, 1212], [820, 1200], [910, 1214], [910, 1336], [780, 1356], [640, 1330], [500, 1350], [350, 1368], [200, 1340], [90, 1362], [-10, 1350]];
+const POOL_PATH = pathFrom(POOL, { smoothCurve: true });
+const STEPS = [[556, 1272, 52, 19], [668, 1300, 60, 21], [786, 1262, 43, 16]];
+const BANK = [[358, 1178, 24, 15], [404, 1204, 33, 17], [468, 1209, 27, 14], [524, 1197, 35, 18], [598, 1198, 25, 14], [652, 1210, 38, 17], [726, 1212, 28, 15], [784, 1203, 36, 18], [858, 1208, 31, 16], [30, 1108, 38, 19], [96, 1104, 25, 14], [318, 1196, 27, 15], [60, 1364, 46, 22], [142, 1354, 28, 15], [392, 1362, 40, 19], [466, 1352, 26, 14], [604, 1346, 44, 20], [712, 1362, 33, 16]];
+const FLOWERS = [[826, 1384, 62], [884, 1318, 43], [742, 1424, 47], [84, 1404, 58], [168, 1442, 40]];
+const BAMBOO = [{ x: 866, top: 486, bot: 1196, w: 17, lean: -6 }, { x: 897, top: 540, bot: 1210, w: 13, lean: 4 }];
+const BAMBOO_LEAVES = [[858, 520, 2.55], [866, 604, 2.2], [888, 566, 0.7], [854, 700, 2.7], [884, 748, 1.0], [856, 836, 2.3], [878, 478, -1.9], [868, 930, 2.55]];
+
+function leafPath(x, y, a, len, wid) {
+  const c = Math.cos(a), s = Math.sin(a);
+  const P = (u, v) => [x + c * u * len - s * v * wid, y + s * u * len + c * v * wid];
+  return { pts: [P(0, 0), P(0.28, 0.5), P(0.62, 0.38), P(1, 0), P(0.62, -0.32), P(0.28, -0.46)], base: P(0, 0), mid: P(0.5, 0.06), tip: P(1, 0), P };
+}
+
+function stonePts(x, y, rx, ry, seed) {
+  const rng = mulberry32(seed);
+  return Array.from({ length: 9 }, (_, i) => {
+    const a = i / 9 * TAU, k = 0.84 + rng() * 0.28;
+    return [x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k * (Math.sin(a) > 0 ? 0.82 : 1.1)];
+  });
+}
+
+function waterStrokes(cb) {
+  const rng = mulberry32(61);
+  for (let i = 0; i < 60; i++) {
+    const x = rng() * 900, y = 1134 + rng() * 212, w = 22 + rng() * 62;
+    cb(x, y, w, rng(), i);
+  }
+}
+
+function waterColor(ctx) {
+  wash(ctx, POOL_PATH, linear(ctx, 0, 1105, 0, 1370, [[0, '#244257'], [0.45, '#34627a'], [1, '#69969c']]), [0, 1105, 900, 265], { seed: 51, blot: 40, light: '180,220,216', la: 0.16 });
+  ctx.save(); ctx.clip(POOL_PATH);
+  ctx.lineCap = 'round';
+  waterStrokes((x, y, w, k, i) => {
+    ctx.strokeStyle = i % 3 ? `rgba(190,226,226,${0.18 + k * 0.3})` : `rgba(18,40,60,${0.2 + k * 0.2})`;
+    ctx.lineWidth = 1.6 + k * 2.6;
+    ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.quadraticCurveTo(x, y - 5 - k * 5, x + w / 2, y + 1); ctx.stroke();
+  });
+  ctx.restore();
+  BANK.concat(STEPS).forEach(([x, y, rx, ry], i) => {
+    const p = pathFrom(stonePts(x, y, rx, ry, 70 + i), { smoothCurve: true });
+    ctx.fillStyle = 'rgba(10,22,34,0.35)'; ctx.fill(ellipsePath(x + 4, y + ry * 0.72, rx * 1.05, ry * 0.5));
+    wash(ctx, p, linear(ctx, 0, y - ry, 0, y + ry, [[0, ['#a29a88', '#8d887c', '#979081'][i % 3]], [1, '#4d4a47']]), [x - rx, y - ry, rx * 2, ry * 2], { seed: 80 + i, blot: 7 });
+    ctx.save(); ctx.clip(p); glowDot(ctx, x - rx * 0.35, y - ry * 0.75, rx * 0.65, '128,160,92', 0.55); ctx.restore();
+  });
+}
+
+function waterLines(ctx, major) {
+  knockout(ctx, POOL_PATH);
+  inkLine(ctx, POOL, 2.4, { closed: true, alpha: 0.85 });
+  waterStrokes((x, y, w, k, i) => {
+    if (major ? i % 5 : i % 3 === 2) return;
+    inkLine(ctx, [[x - w / 2, y], [x, y - 5 - k * 5], [x + w / 2, y + 1]], 1.2 + k, { alpha: 0.7 });
+  });
+  BANK.concat(STEPS).forEach(([x, y, rx, ry], i) => {
+    const pts = stonePts(x, y, rx, ry, 70 + i);
+    knockout(ctx, pathFrom(pts, { smoothCurve: true }));
+    inkLine(ctx, pts, 2.5, { closed: true });
+    if (!major) {
+      inkArc(ctx, x - rx * 0.1, y + ry * 0.12, rx * 0.55, Math.PI * 1.12, Math.PI * 1.62, 1.3, { ry: ry * 0.6, alpha: 0.75 });
+    }
+  });
+}
+
+function reeds(cb) {
+  const rng = mulberry32(88);
+  for (let i = 0; i < 22; i++) {
+    const x = 14 + rng() * 126 + (i > 15 ? 250 : 0), y = 1300 + rng() * 52 - (i > 15 ? 76 : 0);
+    const h = 48 + rng() * 84, b = (rng() - 0.45) * 54;
+    cb([[x, y], [x + b * 0.25, y - h * 0.6], [x + b, y - h]], i);
+  }
+}
+
+function flowerLeaves(cx, cy, r, seed) {
+  const rng = mulberry32(seed);
+  return Array.from({ length: 5 }, (_, i) => {
+    const a = (i / 5) * TAU + rng() * 0.8;
+    return leafPath(cx + Math.cos(a) * r * 0.42, cy + Math.sin(a) * r * 0.34, a, r * (0.92 + rng() * 0.32), r * 0.66);
+  });
+}
+function florets(cx, cy, r, seed) {
+  const rng = mulberry32(seed + 5), out = [], n = Math.round(r * 0.78);
+  for (let i = 0; i < n; i++) {
+    const d = Math.sqrt((i + 0.5) / n) * r * 0.86, a = i * 2.39996;
+    out.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.76, s: r * 0.145 + rng() * 3, a: rng() * TAU, c: rng() });
+  }
+  return out;
+}
+function floretPath(f) {
+  const p = new Path2D();
+  for (let k = 0; k < 4; k++) {
+    const a = f.a + k * TAU / 4;
+    p.ellipse(f.x + Math.cos(a) * f.s * 0.55, f.y + Math.sin(a) * f.s * 0.55, f.s * 0.6, f.s * 0.45, a, 0, TAU);
+    p.closePath();
+  }
+  return p;
+}
+
+function plantsColor(ctx) {
+  reeds((pts, i) => inkLine(ctx, pts, 6.5, { color: ['#58794a', '#6f9058', '#486a45'][i % 3], jitter: 0.2 }));
+  FLOWERS.forEach(([cx, cy, r], n) => {
+    flowerLeaves(cx, cy, r, 100 + n).forEach((l, i) => {
+      wash(ctx, pathFrom(l.pts, { smoothCurve: true }), linear(ctx, l.base[0], l.base[1], l.tip[0], l.tip[1], [[0, '#274a39'], [1, i % 2 ? '#5f8e58' : '#4a7a54']]), [cx - r * 1.6, cy - r * 1.4, r * 3.2, r * 2.8], { seed: 110 + i, blot: 6 });
+    });
+    const hues = [['#6a78c8', '#93a8e4', '#7d6fbd'], ['#8d6cb8', '#b595d6', '#756ab8'], ['#c27aa6', '#dfa6c4', '#9a78b8']][n % 3];
+    glowDot(ctx, cx, cy, r * 1.05, '66,58,120', 0.55);
+    florets(cx, cy, r, 100 + n).forEach(f => {
+      ctx.fillStyle = hues[Math.floor(f.c * 3) % 3];
+      ctx.fill(floretPath(f));
+      ctx.fillStyle = 'rgba(255,248,232,0.85)';
+      ctx.fill(ellipsePath(f.x, f.y, f.s * 0.17, f.s * 0.17));
+    });
+    glowDot(ctx, cx - r * 0.3, cy - r * 0.35, r * 0.75, '236,230,255', 0.32);
+  });
+}
+
+function plantsLines(ctx, major) {
+  reeds((pts, i) => { if (!major || i % 2 === 0) inkLine(ctx, pts, 2); });
+  FLOWERS.forEach(([cx, cy, r], n) => {
+    flowerLeaves(cx, cy, r, 100 + n).forEach(l => {
+      knockout(ctx, pathFrom(l.pts, { smoothCurve: true }));
+      inkLine(ctx, l.pts, 2.3, { closed: true });
+      inkLine(ctx, [l.base, l.mid, l.tip], 1.5, { alpha: 0.85 });
+      if (!major) for (const u of [0.3, 0.48, 0.66]) {
+        inkSeg(ctx, ...l.P(u, 0.02), ...l.P(u + 0.15, 0.27), 1, { alpha: 0.7 });
+        inkSeg(ctx, ...l.P(u, 0.02), ...l.P(u + 0.15, -0.23), 1, { alpha: 0.7 });
+      }
+    });
+    knockout(ctx, ellipsePath(cx, cy, r * 0.9, r * 0.72));
+    florets(cx, cy, r, 100 + n).forEach((f, i) => {
+      if (major && i % 3) return;
+      knockout(ctx, floretPath(f));
+      for (let k = 0; k < 4; k++) {
+        const a = f.a + k * TAU / 4;
+        inkLine(ctx, arcPts(f.x + Math.cos(a) * f.s * 0.55, f.y + Math.sin(a) * f.s * 0.55, f.s * 0.55, a - 1.9, a + 1.9, 7), 1.25, { taper: false, jitter: 0.2 });
+      }
+    });
+  });
+}
+
+/* 從竹節長出的小枝，連到葉叢 */
+function twigPts(x, y) {
+  const b = BAMBOO[0], sy = clamp(y + 34, b.top + 3, b.bot);
+  const sx = b.x + b.lean * (b.bot - sy) / (b.bot - b.top);
+  return [[sx, sy], [(sx + x) / 2 + 3, (sy + y) / 2 + 4], [x, y]];
+}
+
+function bambooColor(ctx) {
+  BAMBOO.forEach((b, i) => {
+    const pts = [[b.x - b.w / 2 + b.lean, b.top], [b.x + b.w / 2 + b.lean, b.top], [b.x + b.w / 2, b.bot], [b.x - b.w / 2, b.bot]];
+    wash(ctx, pathFrom(pts), linear(ctx, b.x - b.w / 2, 0, b.x + b.w / 2, 0, [[0, '#35502f'], [0.42, '#86a45e'], [1, '#3f5a36']]), [b.x - b.w, b.top, b.w * 2, b.bot - b.top], { seed: 140 + i, blot: 18, edge: 0.2 });
+    for (let y = b.top + 52; y < b.bot - 20; y += 84) {
+      const x = b.x + b.lean * (b.bot - y) / (b.bot - b.top);
+      ctx.fillStyle = '#c3cf8e'; ctx.fillRect(x - b.w / 2 - 1.5, y, b.w + 3, 3.5);
+      ctx.fillStyle = '#243a24'; ctx.fillRect(x - b.w / 2 - 1.5, y + 3.5, b.w + 3, 2.5);
+    }
+  });
+  BAMBOO_LEAVES.forEach(([x, y]) => inkLine(ctx, twigPts(x, y), 4.2, { color: '#5d7a43', jitter: 0.2 }));
+  BAMBOO_LEAVES.forEach(([x, y, a], n) => {
+    for (let k = 0; k < 4; k++) {
+      const l = leafPath(x, y, a + (k - 1.5) * 0.42, 58 + ((n + k) % 3) * 14, 15);
+      ctx.fillStyle = ['#38552f', '#577a41', '#6d8f4c', '#466635'][(n + k) % 4];
+      ctx.fill(pathFrom(l.pts, { smoothCurve: true }));
+    }
+  });
+}
+
+function bambooLines(ctx, major) {
+  BAMBOO.forEach(b => {
+    const pts = [[b.x - b.w / 2 + b.lean, b.top], [b.x + b.w / 2 + b.lean, b.top], [b.x + b.w / 2, b.bot], [b.x - b.w / 2, b.bot]];
+    knockout(ctx, pathFrom(pts));
+    inkSeg(ctx, ...pts[0], ...pts[3], 2.3, { taper: false });
+    inkSeg(ctx, ...pts[1], ...pts[2], 2.3, { taper: false });
+    for (let y = b.top + 52; y < b.bot - 20; y += 84) {
+      const x = b.x + b.lean * (b.bot - y) / (b.bot - b.top);
+      inkSeg(ctx, x - b.w / 2 - 2, y, x + b.w / 2 + 2, y + 1, 2.6);
+      if (!major) inkSeg(ctx, x - b.w / 2 - 1, y + 6, x + b.w / 2 + 1, y + 6, 1.2);
+    }
+  });
+  BAMBOO_LEAVES.forEach(([x, y]) => inkLine(ctx, twigPts(x, y), 1.6));
+  BAMBOO_LEAVES.forEach(([x, y, a], n) => {
+    for (let k = 0; k < 4; k++) {
+      const l = leafPath(x, y, a + (k - 1.5) * 0.42, 58 + ((n + k) % 3) * 14, 15);
+      knockout(ctx, pathFrom(l.pts, { smoothCurve: true }));
+      inkLine(ctx, l.pts, 1.9, { closed: true });
+      if (!major) inkLine(ctx, [l.base, l.mid, l.tip], 1, { alpha: 0.7 });
+    }
+  });
+}
+
+/* ---------- 茶屋：瓦屋簷、木牆、紙門、緣廊、竹樋、機關繩 ---------- */
+const eaveY = x => 806 - Math.pow((x - 548) / 302, 2) * 20;
+const ROOF_L = [[368, 604], [350, 662], [318, 720], [284, 756], [250, 772]];
+const ROOF_R = [[722, 604], [740, 662], [774, 720], [810, 756], [848, 772]];
+const eaveEdge = () => [846, 760, 660, 548, 440, 340, 252].map(x => [x, eaveY(x)]);
+const ROOF_SHAPE = sampleCurve(ROOF_R, 6).concat(sampleCurve(eaveEdge(), 8), sampleCurve(ROOF_L.slice().reverse(), 6));
+const ROOF_PATH = pathFrom(ROOF_SHAPE);
+const EAVES_SIL = pathFrom([[346, 578], [744, 578], [750, 610], [776, 700], [858, 770], [856, 814], [548, 832], [244, 814], [240, 770], [320, 700], [344, 610]]);
+const TILE_N = 17;
+const tileCol = i => {
+  const t = i / (TILE_N - 1), a = lerp(382, 708, t), b = lerp(284, 814, t), yb = eaveY(b) - 11;
+  return { t, a, b, yb, mid: [lerp(a, b, 0.36), lerp(606, yb, 0.52)] };
+};
+const tileX = (c, y) => {   // 沿瓦列在高度 y 的 x
+  const u = clamp((y - 606) / (c.yb - 606), 0, 1);
+  return (1 - u) * (1 - u) * c.a + 2 * (1 - u) * u * (2 * c.mid[0] - (c.a + c.b) / 2) + u * u * c.b;
+};
+
+const POSTS = [308, 433, 598, 704, 794];
+const RWIN = { x: 370, y: 950, r: 46 };
+const SHOJI_B = [442, 852, 148, 192];
+const SHOJI_D = [713, 852, 73, 150];
+const NOREN = { x: 607, y: 842, w: 89, h: 100 };
+const WINDOWS_LIT = [SHOJI_B, SHOJI_D];
+const UNDER_PORCH = rectPath(322, 1116, 492, 78);
+const CORD = [[194, 996], [316, 842], [334, 826], [734, 820], [748, 808]];
+const PULLEY = { x: 326, y: 835, r: 13 };
+const GUTTER = [[290, 801], [252, 818], [216, 845]];
+
+function wood(ctx, x, y, w, h, o = {}) {
+  const { dark = '#3e281d', mid = '#74492f', light = '#9a6a44', vert = h > w, seed = x + y } = o;
+  ctx.fillStyle = vert ? linear(ctx, x, 0, x + w, 0, [[0, dark], [0.45, light], [1, mid]]) : linear(ctx, 0, y, 0, y + h, [[0, light], [0.5, mid], [1, dark]]);
+  ctx.fillRect(x, y, w, h);
+  const rng = mulberry32(seed * 7 + 3), len = vert ? h : w, thick = vert ? w : h;
+  ctx.strokeStyle = 'rgba(30,14,6,0.28)'; ctx.lineWidth = 0.9;
+  for (let i = 0; i < Math.max(2, thick / 4); i++) {
+    const off = rng() * thick, s = rng() * len * 0.5, e = s + len * (0.3 + rng() * 0.5);
+    ctx.beginPath();
+    if (vert) { ctx.moveTo(x + off, y + s); ctx.quadraticCurveTo(x + off + 2.5, y + (s + e) / 2, x + off, y + Math.min(h, e)); }
+    else { ctx.moveTo(x + s, y + off); ctx.quadraticCurveTo(x + (s + e) / 2, y + off + 2, x + Math.min(w, e), y + off); }
+    ctx.stroke();
+  }
+}
+
+function lattice(ctx, [x, y, w, h], cols, rows, paper) {
+  wash(ctx, rectPath(x, y, w, h), linear(ctx, 0, y, 0, y + h, [[0, paper[0]], [1, paper[1]]]), [x, y, w, h], { seed: x, blot: 9, edge: 0.15 });
+  ctx.strokeStyle = '#5b3b28'; ctx.lineWidth = 3.2;
+  for (let i = 1; i < cols; i++) { ctx.beginPath(); ctx.moveTo(x + w * i / cols, y); ctx.lineTo(x + w * i / cols, y + h); ctx.stroke(); }
+  for (let j = 1; j < rows; j++) { ctx.beginPath(); ctx.moveTo(x, y + h * j / rows); ctx.lineTo(x + w, y + h * j / rows); ctx.stroke(); }
+  ctx.lineWidth = 7; ctx.strokeStyle = '#4a2f20'; ctx.strokeRect(x, y, w, h);
+}
+
+function roofColor(ctx) {
+  // 簷下陰影與垂木
+  ctx.fillStyle = '#1d1718';
+  ctx.fill(pathFrom(sampleCurve(eaveEdge(), 8).concat(sampleCurve(eaveEdge().reverse().map(p => [p[0], p[1] + 21]), 8))));
+  for (let x = 274; x <= 830; x += 29) wood(ctx, x, eaveY(x) + 3, 11, 13, { dark: '#4a3024', mid: '#8a5d3e', light: '#a9784f' });
+  wash(ctx, ROOF_PATH, linear(ctx, 0, 604, 0, 806, [[0, '#5a647a'], [0.5, '#3d4558'], [1, '#2b3040']]), [250, 604, 600, 202], { seed: 63, blot: 44, light: '150,170,200', la: 0.2 });
+  ctx.save(); ctx.clip(ROOF_PATH);
+  for (let i = 0; i < TILE_N; i++) {
+    const c = tileCol(i), hw0 = 3.6, hw1 = 8.2;
+    const L = [], R = [];
+    for (let y = 606; y <= c.yb; y += 8) { const u = (y - 606) / (c.yb - 606), hw = lerp(hw0, hw1, u), x = tileX(c, y); L.push([x - hw, y]); R.unshift([x + hw, y]); }
+    ctx.fillStyle = '#4d576b'; ctx.fill(pathFrom(L.concat(R)));
+    ctx.strokeStyle = 'rgba(176,192,214,0.55)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); L.forEach((p, k) => (k ? ctx.lineTo(p[0] + 3, p[1]) : ctx.moveTo(p[0] + 3, p[1]))); ctx.stroke();
+    ctx.strokeStyle = 'rgba(12,14,22,0.55)'; ctx.lineWidth = 3;
+    ctx.beginPath(); R.forEach((p, k) => (k ? ctx.lineTo(p[0] + 1, p[1]) : ctx.moveTo(p[0] + 1, p[1]))); ctx.stroke();
+  }
+  glowDot(ctx, 640, 640, 190, '170,190,225', 0.2);
+  ctx.restore();
+  for (let i = 0; i < TILE_N; i++) {
+    const c = tileCol(i);
+    ctx.fillStyle = '#58637a'; ctx.fill(ellipsePath(c.b, c.yb, 11.5, 11.5));
+    ctx.fillStyle = '#2c3241'; ctx.fill(ellipsePath(c.b, c.yb, 6.5, 6.5));
+    ctx.fillStyle = '#8693ac'; ctx.fill(ellipsePath(c.b - 1.5, c.yb - 2, 2.8, 2.8));
+  }
+  // 屋脊與鬼瓦
+  wash(ctx, rectPath(360, 586, 370, 21), linear(ctx, 0, 586, 0, 607, [[0, '#6a748a'], [1, '#252a37']]), [360, 586, 370, 21], { seed: 67, blot: 8 });
+  ctx.fillStyle = 'rgba(190,204,225,0.5)'; ctx.fillRect(362, 590, 366, 2.5);
+  for (const x of [354, 736]) {
+    const p = pathFrom([[x - 15, 610], [x - 19, 590], [x - 9, 578], [x, 570], [x + 9, 578], [x + 19, 590], [x + 15, 610]], { smoothCurve: true });
+    wash(ctx, p, '#3b4355', [x - 20, 570, 40, 40], { seed: x, blot: 6, light: '180,196,220', la: 0.25 });
+  }
+}
+
+function roofLines(ctx, major) {
+  knockout(ctx, EAVES_SIL);
+  inkLine(ctx, ROOF_L, 3.8); inkLine(ctx, ROOF_R, 3.8);
+  inkLine(ctx, eaveEdge(), 3.8);
+  inkLine(ctx, eaveEdge().map(p => [p[0], p[1] + 21]), 2.4);
+  for (let i = 0; i < TILE_N; i++) {
+    const c = tileCol(i);
+    const col = off => [606, lerp(606, c.yb, 0.25), lerp(606, c.yb, 0.5), lerp(606, c.yb, 0.75), c.yb - 8].map(y => [tileX(c, y) + off * lerp(0.46, 1, (y - 606) / (c.yb - 606)), y]);
+    if (!major || i % 2 === 0) inkLine(ctx, col(-8), 2.2);
+    if (!major) inkLine(ctx, col(8), 1.7);
+    knockout(ctx, ellipsePath(c.b, c.yb, 11.5, 11.5));
+    inkRing(ctx, c.b, c.yb, 11.5, 11.5, 2.4);
+    if (!major) inkArc(ctx, c.b, c.yb, 5.4, 0.4, TAU * 0.86, 1.4);
+    if (i < TILE_N - 1 && !major) {
+      const d = tileCol(i + 1);
+      for (let y = 630 + (i % 2) * 5; y < Math.min(c.yb, d.yb) - 6; y += 26) {
+        const x0 = tileX(c, y) + 7, x1 = tileX(d, y) - 7;
+        if (x1 - x0 > 4) inkLine(ctx, [[x0, y], [(x0 + x1) / 2, y + 6], [x1, y]], 1.35, { alpha: 0.85, jitter: 0.2 });
+      }
+    }
+  }
+  knockout(ctx, rectPath(360, 586, 370, 21));
+  inkSeg(ctx, 364, 587, 726, 587, 3); inkSeg(ctx, 364, 607, 726, 607, 3);
+  if (!major) inkSeg(ctx, 366, 597, 724, 597, 1.4);
+  for (const x of [354, 736]) {
+    const pts = [[x - 15, 610], [x - 19, 590], [x - 9, 578], [x, 570], [x + 9, 578], [x + 19, 590], [x + 15, 610]];
+    knockout(ctx, pathFrom(pts, { smoothCurve: true }));
+    inkLine(ctx, pts, 2.8);
+    if (!major) { inkRing(ctx, x, 594, 7, 7, 1.6); inkArc(ctx, x, 594, 12, Math.PI, TAU, 1.3); }
+  }
+  for (let x = 274; x <= 830; x += 29) if (!major) inkPoly(ctx, [[x, eaveY(x) + 3], [x + 11, eaveY(x + 11) + 3], [x + 11, eaveY(x) + 16], [x, eaveY(x) + 16]], 1.3);
+}
+
+function houseColor(ctx) {
+  // 牆
+  wash(ctx, rectPath(300, 800, 502, 290), linear(ctx, 0, 806, 0, 1088, [[0, '#4f3f38'], [0.24, '#a98f70'], [1, '#c2a883']]), [300, 806, 502, 282], { seed: 71, blot: 40 });
+  // 圓窗
+  ctx.fillStyle = '#231d22'; ctx.fill(ellipsePath(RWIN.x, RWIN.y, RWIN.r, RWIN.r));
+  ctx.save(); ctx.clip(ellipsePath(RWIN.x, RWIN.y, RWIN.r, RWIN.r));
+  glowDot(ctx, RWIN.x + 8, RWIN.y + 12, 48, '150,112,70', 0.4);
+  ctx.strokeStyle = '#a88a56'; ctx.lineWidth = 4;
+  for (const dx of [-22, -4, 22]) { ctx.beginPath(); ctx.moveTo(RWIN.x + dx, RWIN.y - 50); ctx.lineTo(RWIN.x + dx, RWIN.y + 50); ctx.stroke(); }
+  for (const dy of [-14, 17]) { ctx.beginPath(); ctx.moveTo(RWIN.x - 50, RWIN.y + dy); ctx.lineTo(RWIN.x + 50, RWIN.y + dy); ctx.stroke(); }
+  ctx.restore();
+  ctx.strokeStyle = '#4a2f20'; ctx.lineWidth = 9; ctx.stroke(ellipsePath(RWIN.x, RWIN.y, RWIN.r + 2, RWIN.r + 2));
+  ctx.strokeStyle = '#a97a50'; ctx.lineWidth = 2; ctx.stroke(ellipsePath(RWIN.x, RWIN.y, RWIN.r + 4, RWIN.r + 4));
+  for (let x = 316; x < 426; x += 22) wood(ctx, x, 1030, Math.min(21, 426 - x), 50, { vert: true });
+  // 紙門
+  lattice(ctx, SHOJI_B, 6, 7, ['#cfc6b0', '#e4dac0']);
+  wood(ctx, SHOJI_B[0] + 72, SHOJI_B[1], 5, SHOJI_B[3], { vert: true });
+  wood(ctx, 442, 1046, 148, 34, { vert: false });
+  lattice(ctx, SHOJI_D, 3, 5, ['#c9c0ab', '#ded4bb']);
+  for (let x = 713; x < 786; x += 18.5) wood(ctx, x, 1006, 17.5, 74, { vert: true });
+  // 門口與室內
+  ctx.fillStyle = linear(ctx, 0, 840, 0, 1086, [[0, '#17121a'], [1, '#362a28']]); ctx.fillRect(607, 840, 89, 246);
+  glowDot(ctx, 664, 1010, 64, '176,120,66', 0.34);
+  wood(ctx, 616, 1046, 70, 9, { vert: false }); wood(ctx, 622, 1055, 7, 26, { vert: true }); wood(ctx, 674, 1055, 7, 26, { vert: true });
+  ctx.fillStyle = '#4a4650'; ctx.fill(ellipsePath(642, 1033, 17, 13.5));
+  ctx.strokeStyle = '#4a4650'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.arc(642, 1022, 13, Math.PI * 1.1, Math.PI * 1.9); ctx.moveTo(656, 1032); ctx.quadraticCurveTo(666, 1030, 668, 1019); ctx.stroke();
+  ctx.fillStyle = '#d8cdb4'; ctx.fillRect(668, 1034, 13, 12);
+  // 暖簾
+  for (let i = 0; i < 3; i++) {
+    const x = NOREN.x + i * 30;
+    const p = pathFrom([[x, NOREN.y], [x + 28.5, NOREN.y], [x + 29 - (i - 1) * 2, NOREN.y + NOREN.h - 2], [x + 14, NOREN.y + NOREN.h + 3], [x - (i - 1) * 2, NOREN.y + NOREN.h - 3]]);
+    wash(ctx, p, linear(ctx, 0, NOREN.y, 0, NOREN.y + NOREN.h, [[0, '#1f2e55'], [1, '#334d7e']]), [x, NOREN.y, 30, NOREN.h], { seed: 90 + i, blot: 8, light: '150,180,230', la: 0.2 });
+  }
+  ctx.strokeStyle = '#ece3cc'; ctx.lineWidth = 4; ctx.stroke(ellipsePath(651.5, 888, 29, 29));
+  ctx.fillStyle = '#ece3cc'; ctx.font = '700 34px "Noto Serif TC","Noto Serif CJK TC","Songti TC",serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('茶', 651.5, 890);
+  wood(ctx, 603, 835, 97, 9, { vert: false });
+  // 柱與橫樑
+  POSTS.forEach((x, i) => wood(ctx, x - 8, 806, 17, 282, { vert: true, seed: 200 + i }));
+  wood(ctx, 298, 826, 505, 15, { vert: false });
+  wood(ctx, 298, 1076, 505, 13, { vert: false });
+  const sh = linear(ctx, 0, 800, 0, 872, [[0, 'rgba(14,10,18,0.78)'], [1, 'rgba(14,10,18,0)']]);
+  ctx.fillStyle = sh; ctx.fillRect(298, 800, 505, 72);
+}
+
+function porchColor(ctx) {
+  ctx.fillStyle = linear(ctx, 0, 1110, 0, 1194, [[0, '#0e0b10'], [1, '#2a2426']]); ctx.fill(UNDER_PORCH);
+  [344, 424, 590, 692, 800].forEach((x, i) => {
+    wood(ctx, x - 7, 1112, 14, 72, { vert: true, dark: '#271a14', mid: '#4a3122', light: '#654431', seed: 230 + i });
+    ctx.fillStyle = '#6d6a63'; ctx.fill(ellipsePath(x, 1186, 16, 8));
+  });
+  wood(ctx, 286, 1086, 536, 22, { vert: false, light: '#b8875a', mid: '#8b5f3d', dark: '#664329', seed: 241 });
+  ctx.strokeStyle = 'rgba(38,20,10,0.55)'; ctx.lineWidth = 2;
+  for (let x = 330; x < 820; x += 55) { ctx.beginPath(); ctx.moveTo(x + 4, 1087); ctx.lineTo(x - 3, 1108); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,224,180,0.4)'; ctx.fillRect(288, 1087, 532, 2.6);
+  wood(ctx, 290, 1108, 528, 10, { vert: false, light: '#6c472d', mid: '#503322', dark: '#352117' });
+  const step = pathFrom(stonePts(650, 1172, 66, 21, 251), { smoothCurve: true });
+  wash(ctx, step, linear(ctx, 0, 1150, 0, 1195, [[0, '#a8a193'], [1, '#56524c']]), [584, 1150, 132, 44], { seed: 252, blot: 9 });
+}
+
+function mechanismColor(ctx) {
+  // 水車支架
+  const leg = (x0, y0, x1, y1, w) => { ctx.strokeStyle = '#3a261b'; ctx.lineCap = 'round'; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.strokeStyle = '#7d5538'; ctx.lineWidth = w * 0.4; ctx.stroke(); };
+  leg(134, 1166, 187, 1002, 15); leg(250, 1166, 195, 1002, 15); leg(192, 1000, 306, 1000, 17); leg(150, 1112, 234, 1112, 9);
+  for (const x of [132, 252]) wash(ctx, pathFrom(stonePts(x, 1170, 27, 14, x), { smoothCurve: true }), '#77736a', [x - 28, 1156, 56, 28], { seed: x, blot: 5 });
+  // 竹樋
+  inkLine(ctx, GUTTER, 17, { color: '#33471f', taper: false });
+  inkLine(ctx, GUTTER, 11, { color: '#7f9a50', taper: false });
+  inkLine(ctx, GUTTER.map(p => [p[0] - 1, p[1] - 3]), 3, { color: '#c2cf8a', taper: false });
+  inkSeg(ctx, 249, 812, 258, 826, 4, { color: '#2b3a1c' });
+  ctx.fillStyle = '#26301a'; ctx.fill(ellipsePath(216, 845, 7.5, 5, -0.7));
+}
+
+function cordColor(ctx) {
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const trace = () => { ctx.beginPath(); CORD.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); };
+  trace(); ctx.strokeStyle = '#4b3a22'; ctx.lineWidth = 5; ctx.stroke();
+  trace(); ctx.strokeStyle = '#cdb27c'; ctx.lineWidth = 2.4; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#6b4630'; ctx.fill(ellipsePath(PULLEY.x, PULLEY.y, PULLEY.r, PULLEY.r));
+  ctx.fillStyle = '#c39a68'; ctx.fill(ellipsePath(PULLEY.x, PULLEY.y, 4, 4));
+}
+
+/* ---------- 茶屋線稿 ---------- */
+function boxLines(ctx, x, y, w, h, lw) { inkPoly(ctx, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], lw); }
+function latticeLines(ctx, [x, y, w, h], cols, rows, major) {
+  knockout(ctx, rectPath(x, y, w, h));
+  boxLines(ctx, x, y, w, h, 2.8);
+  for (let i = 1; i < cols; i++) if (!major || i * 2 === cols) inkSeg(ctx, x + w * i / cols, y + 2, x + w * i / cols, y + h - 2, 1.6, { taper: false });
+  for (let j = 1; j < rows; j++) if (!major || j % 3 === 0) inkSeg(ctx, x + 2, y + h * j / rows, x + w - 2, y + h * j / rows, 1.6, { taper: false });
+}
+
+function houseLines(ctx, major) {
+  knockout(ctx, rectPath(298, 800, 506, 290));
+  // 圓窗
+  inkRing(ctx, RWIN.x, RWIN.y, RWIN.r + 7, RWIN.r + 7, 3);
+  inkRing(ctx, RWIN.x, RWIN.y, RWIN.r - 2, RWIN.r - 2, 2);
+  for (const dx of [-22, -4, 22]) { const h = Math.sqrt((RWIN.r - 3) ** 2 - dx * dx); if (!major || dx === -4) inkSeg(ctx, RWIN.x + dx, RWIN.y - h, RWIN.x + dx, RWIN.y + h, 2.2); }
+  for (const dy of [-14, 17]) { const w = Math.sqrt((RWIN.r - 3) ** 2 - dy * dy); if (!major) inkSeg(ctx, RWIN.x - w, RWIN.y + dy, RWIN.x + w, RWIN.y + dy, 2.2); }
+  inkSeg(ctx, 316, 1030, 426, 1030, 2);
+  if (!major) for (let x = 338; x < 420; x += 22) inkSeg(ctx, x, 1033, x, 1075, 1.4);
+  latticeLines(ctx, SHOJI_B, 6, 7, major);
+  inkSeg(ctx, 514, 852, 514, 1044, 2.6); inkSeg(ctx, 519, 852, 519, 1044, 2.6);
+  boxLines(ctx, 442, 1046, 148, 31, 2);
+  latticeLines(ctx, SHOJI_D, 3, 5, major);
+  if (!major) for (let x = 731; x < 780; x += 18.5) inkSeg(ctx, x, 1008, x, 1075, 1.4);
+  // 門口、茶壺、暖簾
+  boxLines(ctx, 607, 840, 89, 236, 2.4);
+  inkRing(ctx, 642, 1033, 17, 13.5, 2.2);
+  inkArc(ctx, 642, 1022, 13, Math.PI * 1.1, Math.PI * 1.9, 2);
+  inkLine(ctx, [[656, 1032], [665, 1029], [668, 1019]], 2);
+  inkSeg(ctx, 616, 1047, 686, 1047, 2.4); inkSeg(ctx, 616, 1055, 686, 1055, 1.8);
+  boxLines(ctx, 668, 1034, 13, 12, 1.6);
+  for (let i = 0; i < 3; i++) {
+    const x = NOREN.x + i * 30;
+    const pts = [[x, NOREN.y], [x + 28.5, NOREN.y], [x + 29 - (i - 1) * 2, NOREN.y + NOREN.h - 2], [x + 14, NOREN.y + NOREN.h + 3], [x - (i - 1) * 2, NOREN.y + NOREN.h - 3]];
+    knockout(ctx, pathFrom(pts));
+    inkPoly(ctx, pts, 2.2);
+  }
+  inkRing(ctx, 651.5, 888, 29, 29, 3);
+  ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 1.7; ctx.font = '700 34px "Noto Serif TC","Noto Serif CJK TC","Songti TC",serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeText('茶', 651.5, 890); ctx.restore();
+  boxLines(ctx, 603, 835, 97, 9, 1.8);
+  POSTS.forEach(x => { knockout(ctx, rectPath(x - 8, 842, 17, 246)); inkSeg(ctx, x - 8, 806, x - 8, 1087, 2.8, { taper: false }); inkSeg(ctx, x + 9, 806, x + 9, 1087, 2.8, { taper: false }); if (!major) inkLine(ctx, [[x - 1, 860], [x + 2, 940], [x - 2, 1020]], 1, { alpha: 0.6 }); });
+  inkSeg(ctx, 298, 826, 803, 826, 2.8, { taper: false }); inkSeg(ctx, 298, 841, 803, 841, 2.8, { taper: false });
+  inkSeg(ctx, 298, 1076, 803, 1076, 2.4, { taper: false });
+}
+
+function porchLines(ctx, major) {
+  knockout(ctx, rectPath(286, 1086, 536, 108));
+  boxLines(ctx, 286, 1086, 536, 22, 3.2);
+  inkSeg(ctx, 290, 1118, 818, 1118, 2.6);
+  if (!major) for (let x = 330; x < 820; x += 55) inkSeg(ctx, x + 4, 1088, x - 3, 1107, 1.6);
+  if (!major) for (let i = 0; i < 12; i++) inkSeg(ctx, 300 + i * 43, 1094 + (i % 3) * 4, 326 + i * 43, 1094 + (i % 3) * 4, 0.9, { alpha: 0.65 });
+  [344, 424, 590, 692, 800].forEach(x => {
+    inkSeg(ctx, x - 7, 1119, x - 7, 1182, 2); inkSeg(ctx, x + 7, 1119, x + 7, 1182, 2);
+    inkRing(ctx, x, 1186, 16, 8, 2);
+  });
+  const pts = stonePts(650, 1172, 66, 21, 251);
+  knockout(ctx, pathFrom(pts, { smoothCurve: true }));
+  inkLine(ctx, pts, 2.8, { closed: true });
+  if (!major) inkArc(ctx, 642, 1176, 40, Math.PI * 1.1, Math.PI * 1.55, 1.3, { ry: 13 });
+}
+
+function mechanismLines(ctx, major) {
+  const beam = (x0, y0, x1, y1, w) => {
+    const L = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / L * w / 2, ny = (x1 - x0) / L * w / 2;
+    knockout(ctx, pathFrom([[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]]));
+    inkSeg(ctx, x0 + nx, y0 + ny, x1 + nx, y1 + ny, 2.2); inkSeg(ctx, x0 - nx, y0 - ny, x1 - nx, y1 - ny, 2.2);
+  };
+  beam(134, 1166, 187, 1002, 15); beam(250, 1166, 195, 1002, 15); beam(192, 1000, 306, 1000, 17); beam(150, 1112, 234, 1112, 9);
+  for (const x of [132, 252]) inkLine(ctx, stonePts(x, 1170, 27, 14, x), 2.2, { closed: true });
+  for (const off of [-8, 8]) inkLine(ctx, GUTTER.map(p => [p[0] + off * 0.6, p[1] + off * 0.8]), 2.4);
+  inkSeg(ctx, 249, 818, 257, 806, 2);
+  inkRing(ctx, 216, 845, 8, 5.5, 2);
+}
+function cordLines(ctx, major) {
+  inkLine(ctx, CORD, 2.2, { sharp: true, taper: false });
+  inkRing(ctx, PULLEY.x, PULLEY.y, PULLEY.r, PULLEY.r, 2.4);
+  if (!major) { inkRing(ctx, PULLEY.x, PULLEY.y, 4, 4, 1.4); for (let i = 0; i < 4; i++) inkSeg(ctx, PULLEY.x, PULLEY.y, PULLEY.x + Math.cos(i * TAU / 4 + 0.4) * 11, PULLEY.y + Math.sin(i * TAU / 4 + 0.4) * 11, 1.1); }
+}
+
+/* ---------- 會動的物件：烏雲、水車、風鈴、燈籠、貓 ---------- */
+const CLOUD_C = [[236, 320, 56], [306, 282, 70], [398, 250, 86], [500, 264, 82], [586, 294, 66], [662, 326, 50], [456, 318, 76], [348, 330, 62], [560, 338, 52], [196, 344, 36], [708, 350, 34], [280, 346, 46], [630, 350, 44]];
+const cloudBottom = x => 374 + Math.sin(x * 0.052) * 6 + Math.sin(x * 0.019) * 4;
+const CLOUD_PTS = (() => {
+  const top = [], bot = [];
+  for (let x = 160; x <= 742; x += 3) {
+    let a = 1e9, b = -1e9;
+    for (const [cx, cy, r] of CLOUD_C) {
+      const d = r * r - (x - cx) ** 2;
+      if (d > 0) { a = Math.min(a, cy - Math.sqrt(d)); b = Math.max(b, cy + Math.sqrt(d)); }
+    }
+    if (a < 1e9) { const bb = Math.min(b, cloudBottom(x)); if (bb > a) { top.push([x, a]); bot.unshift([x, bb]); } }
+  }
+  return top.concat(bot);
+})();
+const CLOUD_SIL = pathFrom(CLOUD_PTS);
+const WISPS = [[[104, 376], [168, 360], [236, 374], [318, 362]], [[606, 370], [686, 358], [752, 374], [818, 366]]];
+const SPIRALS = [[398, 270, 46, 2.9, 1], [512, 290, 40, 0.3, -1], [304, 306, 33, 2.7, 1], [596, 318, 28, 0.2, -1]];
+const spiralPts = ([cx, cy, R, a0, dir]) => Array.from({ length: 40 }, (_, i) => {
+  const t = i / 39, a = a0 + dir * t * TAU * 1.5, r = R * (1 - t * 0.86);
+  return [cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.84];
+});
+
+function cloudColor(ctx) {
+  WISPS.forEach(w => { inkLine(ctx, w, 15, { color: '#8f92b2', alpha: 0.85, jitter: 0.2 }); inkLine(ctx, w.map(p => [p[0] + 3, p[1] - 4]), 5, { color: '#cfccdd', alpha: 0.8 }); });
+  wash(ctx, CLOUD_SIL, linear(ctx, 0, 165, 0, 382, [[0, '#dedae8'], [0.5, '#9a9bbb'], [1, '#474c70']]), [160, 164, 582, 220], { seed: 101, blot: 22, edge: 0.18 });
+  ctx.save(); ctx.clip(CLOUD_SIL);
+  CLOUD_C.forEach(([cx, cy, r]) => {
+    glowDot(ctx, cx - r * 0.22, cy - r * 0.66, r * 0.74, '238,234,246', 0.42);
+    glowDot(ctx, cx + r * 0.25, cy + r * 0.62, r * 0.78, '52,54,92', 0.26);
+  });
+  SPIRALS.forEach(s => {
+    inkLine(ctx, spiralPts(s), 9, { color: '#e8e5f1', alpha: 0.5 });
+    inkLine(ctx, spiralPts(s).map(p => [p[0] + 3, p[1] + 5]), 6, { color: '#4c5078', alpha: 0.38 });
+  });
+  glowDot(ctx, 640, 232, 130, '246,240,214', 0.22);
+  ctx.restore();
+}
+
+function cloudLines(ctx, major) {
+  WISPS.forEach(w => inkLine(ctx, w, 2.2));
+  knockout(ctx, CLOUD_SIL);
+  CLOUD_C.forEach(([cx, cy, r], ci) => {
+    let seg = [];
+    const flush = () => { if (seg.length > 3) inkLine(ctx, seg, 3.1); seg = []; };
+    for (let a = Math.PI * 0.86; a <= Math.PI * 2.14; a += 4 / r) {
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      const hidden = y > cloudBottom(x) - 2 || CLOUD_C.some(([ox, oy, or], j) => j !== ci && (x - ox) ** 2 + (y - oy) ** 2 < (or - 1.2) ** 2);
+      if (hidden) flush(); else seg.push([x, y]);
+    }
+    flush();
+    if (!major && r > 50) inkArc(ctx, cx, cy, r * 0.8, Math.PI * 1.24, Math.PI * 1.62, 1.5, { alpha: 0.8 });
+  });
+  const base = [];
+  for (let x = 178; x <= 726; x += 24) base.push([x, cloudBottom(x) - 1]);
+  inkLine(ctx, base, 2.7);
+  SPIRALS.forEach(s => inkLine(ctx, spiralPts(s), 2.5));
+  if (!major) { inkLine(ctx, [[244, 360], [310, 352], [370, 362]], 1.4); inkLine(ctx, [[520, 362], [590, 350], [668, 358]], 1.4); }
+}
+
+const WHEEL = { x: 190, y: 1000, r: 150 };
+const wp = (r, a) => [WHEEL.x + Math.cos(a) * r, WHEEL.y + Math.sin(a) * r];
+const paddlePts = i => { const a = i / 16 * TAU; return [wp(124, a - 0.072), wp(151, a - 0.018), wp(151, a + 0.088), wp(124, a + 0.04)]; };
+const spokePts = i => {
+  const a = i / 8 * TAU + TAU / 16, nx = -Math.sin(a), ny = Math.cos(a);
+  const p = wp(22, a), q = wp(116, a);
+  return [[p[0] + nx * 7.5, p[1] + ny * 7.5], [q[0] + nx * 6, q[1] + ny * 6], [q[0] - nx * 6, q[1] - ny * 6], [p[0] - nx * 7.5, p[1] - ny * 7.5]];
+};
+const annulus = (r0, r1) => { const p = new Path2D(); p.arc(WHEEL.x, WHEEL.y, r1, 0, TAU); p.moveTo(WHEEL.x + r0, WHEEL.y); p.arc(WHEEL.x, WHEEL.y, r0, 0, TAU, true); return p; };
+
+function woodRing(ctx, r0, r1, seed) {
+  const p = annulus(r0, r1);
+  ctx.fillStyle = radial(ctx, WHEEL.x - 40, WHEEL.y - 52, 10, 220, [[0, '#b5804f'], [0.55, '#865435'], [1, '#523320']]);
+  ctx.fill(p, 'evenodd');
+  const rng = mulberry32(seed);
+  ctx.strokeStyle = 'rgba(42,20,8,0.34)'; ctx.lineWidth = 1.1;
+  for (let i = 0; i < 46; i++) { const a = rng() * TAU, r = lerp(r0 + 2, r1 - 2, rng()); ctx.beginPath(); ctx.arc(WHEEL.x, WHEEL.y, r, a, a + 0.2 + rng() * 0.6); ctx.stroke(); }
+}
+
+function wheelColor(ctx) {
+  for (let i = 0; i < 16; i++) {
+    const pts = paddlePts(i), p = pathFrom(pts);
+    ctx.fillStyle = linear(ctx, pts[0][0], pts[0][1], pts[2][0], pts[2][1], [[0, '#4d2f1e'], [0.5, '#9b6a42'], [1, '#6a4329']]);
+    ctx.fill(p); ctx.strokeStyle = 'rgba(30,14,6,0.55)'; ctx.lineWidth = 2; ctx.stroke(p);
+  }
+  for (let i = 0; i < 8; i++) {
+    const pts = spokePts(i);
+    ctx.fillStyle = linear(ctx, pts[0][0], pts[0][1], pts[3][0], pts[3][1], [[0, '#b07a4c'], [0.5, '#8a5a37'], [1, '#4b2e1c']]);
+    ctx.fill(pathFrom(pts));
+  }
+  woodRing(ctx, 64, 76, 5);
+  woodRing(ctx, 112, 134, 9);
+  for (let i = 0; i < 8; i++) {
+    const [x, y] = wp(123, i / 8 * TAU + TAU / 16);
+    ctx.fillStyle = '#2d1b10'; ctx.fill(ellipsePath(x, y, 4.6, 4.6)); ctx.fillStyle = '#caa06c'; ctx.fill(ellipsePath(x - 1.2, y - 1.2, 1.8, 1.8));
+  }
+  ctx.fillStyle = '#4c2f1d'; ctx.fill(ellipsePath(WHEEL.x, WHEEL.y, 28, 28));
+  ctx.fillStyle = '#9d6e47'; ctx.fill(ellipsePath(WHEEL.x, WHEEL.y, 18, 18));
+  ctx.fillStyle = '#2a2424'; ctx.fill(ellipsePath(WHEEL.x, WHEEL.y, 8.5, 8.5));
+  ctx.fillStyle = '#8b8488'; ctx.fill(ellipsePath(WHEEL.x - 2, WHEEL.y - 2.5, 2.8, 2.8));
+  ctx.save(); ctx.globalCompositeOperation = 'source-atop';
+  glowDot(ctx, 142, 1110, 86, '86,128,76', 0.5);
+  glowDot(ctx, 262, 1096, 62, '74,120,96', 0.36);
+  glowDot(ctx, 110, 892, 120, '190,208,240', 0.22);
+  ctx.restore();
+}
+
+function wheelLines(ctx, major) {
+  for (let i = 0; i < 16; i++) { const pts = paddlePts(i); inkPoly(ctx, pts, 2.5); if (!major) inkSeg(ctx, ...wp(130, i / 16 * TAU - 0.015), ...wp(147, i / 16 * TAU + 0.03), 1.1, { alpha: 0.7 }); }
+  for (let i = 0; i < 8; i++) {
+    const pts = spokePts(i);
+    knockout(ctx, pathFrom(pts));
+    inkSeg(ctx, ...pts[0], ...pts[1], 2.5, { taper: false }); inkSeg(ctx, ...pts[3], ...pts[2], 2.5, { taper: false });
+    if (!major) inkSeg(ctx, ...wp(34, i / 8 * TAU + TAU / 16 + 0.02), ...wp(100, i / 8 * TAU + TAU / 16 - 0.008), 1, { alpha: 0.65 });
+  }
+  for (const [r0, r1] of [[64, 76], [112, 134]]) { knockout(ctx, annulus(r0, r1)); inkRing(ctx, WHEEL.x, WHEEL.y, r0, r0, 2.7); inkRing(ctx, WHEEL.x, WHEEL.y, r1, r1, 3); }
+  if (!major) {
+    for (let i = 0; i < 18; i++) inkArc(ctx, WHEEL.x, WHEEL.y, 117 + (i % 3) * 6, i * 0.35 + 0.1, i * 0.35 + 0.34, 1, { alpha: 0.7 });
+    for (let i = 0; i < 8; i++) { const [x, y] = wp(123, i / 8 * TAU + TAU / 16); inkRing(ctx, x, y, 4.4, 4.4, 1.3); }
+  }
+  knockout(ctx, ellipsePath(WHEEL.x, WHEEL.y, 28, 28));
+  inkRing(ctx, WHEEL.x, WHEEL.y, 28, 28, 3); inkRing(ctx, WHEEL.x, WHEEL.y, 18, 18, 1.9); inkRing(ctx, WHEEL.x, WHEEL.y, 8.5, 8.5, 2.2);
+}
+
+const FURIN = { px: 566, py: 808 };
+const FURIN_DOME = [[546, 864], [548, 842], [556, 833], [566, 830], [576, 833], [584, 842], [586, 864], [576, 860], [566, 866], [556, 860]];
+const TANZAKU = [[555, 886], [577, 886], [580, 914], [576, 944], [554, 942], [558, 914]];
+const FURIN_SIL = (() => { const p = new Path2D(); p.addPath(pathFrom(FURIN_DOME, { smoothCurve: true })); p.addPath(pathFrom(TANZAKU)); return p; })();
+
+function furinColor(ctx) {
+  inkSeg(ctx, 566, 808, 566, 832, 3.4, { color: '#c9b78e' });
+  inkSeg(ctx, 566, 862, 566, 888, 2.2, { color: '#c9b78e' });
+  const d = pathFrom(FURIN_DOME, { smoothCurve: true });
+  wash(ctx, d, linear(ctx, 546, 830, 586, 866, [[0, '#e9fbf8'], [0.5, '#a9d6d8'], [1, '#6ba6b4']]), [546, 828, 42, 40], { seed: 120, blot: 5, edge: 0.2 });
+  ctx.save(); ctx.clip(d);
+  ctx.fillStyle = '#d4543a'; ctx.fill(ellipsePath(574, 850, 7, 4.2, -0.35));
+  ctx.fill(pathFrom([[580, 848], [588, 841], [586, 853]]));
+  inkArc(ctx, 560, 848, 11, 2.2, 4.4, 3, { color: '#ffffff', alpha: 0.75 });
+  ctx.restore();
+  ctx.fillStyle = '#d4543a'; ctx.fill(ellipsePath(566, 829.5, 5, 3.2));
+  const t = pathFrom(TANZAKU);
+  wash(ctx, t, linear(ctx, 0, 886, 0, 944, [[0, '#f6ecd6'], [1, '#dfd0b2']]), [554, 886, 28, 60], { seed: 121, blot: 6, edge: 0.15 });
+  ctx.save(); ctx.clip(t);
+  ctx.strokeStyle = '#47699b'; ctx.lineWidth = 2.6;
+  for (let y = 916; y < 946; y += 9) { ctx.beginPath(); for (let x = 552; x <= 582; x += 10) ctx.arc(x + ((y / 9) % 2) * 5, y, 5, Math.PI, TAU); ctx.stroke(); }
+  ctx.fillStyle = '#c2452f'; ctx.fillRect(563, 892, 6, 16);
+  ctx.restore();
+}
+function furinLines(ctx, major) {
+  inkSeg(ctx, 566, 808, 566, 830, 1.6); inkSeg(ctx, 566, 866, 566, 886, 1.4);
+  knockout(ctx, pathFrom(FURIN_DOME, { smoothCurve: true }));
+  inkLine(ctx, FURIN_DOME, 2.2, { closed: true });
+  inkRing(ctx, 574, 850, 7, 4.2, 1.3);
+  if (!major) inkArc(ctx, 560, 848, 11, 2.3, 4.2, 1.2);
+  knockout(ctx, pathFrom(TANZAKU));
+  inkPoly(ctx, TANZAKU, 2);
+  if (!major) { inkPoly(ctx, [[563, 892], [569, 892], [569, 908], [563, 908]], 1.1); for (const y of [920, 930]) { inkArc(ctx, 561, y, 5, Math.PI, TAU, 1.1); inkArc(ctx, 571, y, 5, Math.PI, TAU, 1.1); } }
+}
+
+const LANTERN = { px: 748, py: 808, cx: 748, cy: 908, rx: 50, ry: 63 };
+const LANTERN_BODY = ellipsePath(748, 908, 50, 63);
+const LANTERN_SIL = (() => { const p = new Path2D(); p.addPath(LANTERN_BODY); p.rect(724, 834, 48, 15); p.rect(726, 967, 44, 15); return p; })();
+const LANTERN_FONT = '700 31px "Noto Serif TC","Noto Serif CJK TC","Songti TC",serif';
+
+function lanternColor(ctx) {
+  inkSeg(ctx, 748, 808, 748, 836, 4.2, { color: '#cdb27c' });
+  wash(ctx, LANTERN_BODY, radial(ctx, 736, 892, 6, 84, [[0, '#f08354'], [0.5, '#d04a2c'], [1, '#7f2016']]), [698, 845, 100, 126], { seed: 130, blot: 10, light: '255,190,120', la: 0.2, edge: 0.2 });
+  ctx.save(); ctx.clip(LANTERN_BODY);
+  for (let y = 858; y < 970; y += 12.6) {
+    const bow = (y - 908) * 0.07 + 5;
+    ctx.strokeStyle = 'rgba(80,14,6,0.45)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(696, y); ctx.quadraticCurveTo(748, y + bow * 1.5, 800, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,196,140,0.32)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(696, y + 2.8); ctx.quadraticCurveTo(748, y + 2.8 + bow * 1.5, 800, y + 2.8); ctx.stroke();
+  }
+  glowDot(ctx, 728, 878, 34, '255,222,170', 0.4);
+  ctx.restore();
+  ctx.fillStyle = '#2c140f'; ctx.font = LANTERN_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('聽', 748, 891); ctx.fillText('雨', 748, 928);
+  for (const [x, y, w] of [[724, 834, 48], [726, 967, 44]]) {
+    ctx.fillStyle = linear(ctx, x, 0, x + w, 0, [[0, '#120d0c'], [0.35, '#51433d'], [1, '#1a1210']]);
+    ctx.fillRect(x, y, w, 15); ctx.fillStyle = '#c79a54'; ctx.fillRect(x, y + (y < 900 ? 12 : 0), w, 2.6);
+  }
+  inkSeg(ctx, 748, 982, 748, 991, 4, { color: '#c79a54' });
+  ctx.fillStyle = '#c79a54'; ctx.fill(ellipsePath(748, 992, 6, 5));
+  for (let i = -4; i <= 4; i++) inkLine(ctx, [[748 + i * 1.2, 994], [748 + i * 2.6, 1006], [748 + i * 3.1, 1017]], 2.1, { color: i % 2 ? '#b8381f' : '#d66a35', jitter: 0.2 });
+}
+
+function lanternLines(ctx, major) {
+  inkSeg(ctx, 748, 808, 748, 834, 2.2);
+  knockout(ctx, LANTERN_BODY);
+  inkRing(ctx, 748, 908, 50, 63, 3.2);
+  for (let y = 858, i = 0; y < 970; y += 12.6, i++) {
+    if (major && i % 3) continue;
+    const k = Math.sqrt(Math.max(0, 1 - ((y - 908) / 63) ** 2)) * 49, bow = (y - 908) * 0.07 + 5;
+    inkLine(ctx, [[748 - k, y], [748, y + bow * 0.75], [748 + k, y]], 1.5, { jitter: 0.2 });
+  }
+  knockout(ctx, rectPath(731, 874, 34, 72));
+  ctx.save(); ctx.fillStyle = INK; ctx.font = LANTERN_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('聽', 748, 891); ctx.fillText('雨', 748, 928); ctx.restore();
+  for (const [x, y, w] of [[724, 834, 48], [726, 967, 44]]) { knockout(ctx, rectPath(x, y, w, 15)); boxLines(ctx, x, y, w, 15, 2.6); }
+  inkRing(ctx, 748, 992, 6, 5, 1.8);
+  for (let i = -4; i <= 4; i += 2) inkLine(ctx, [[748 + i * 1.2, 996], [748 + i * 2.6, 1006], [748 + i * 3.1, 1017]], 1.4);
+}
+
+/* ---------- 躲雨的貓 ---------- */
+const CAT_BODY = [[470, 1168], [483, 1146], [513, 1137], [546, 1146], [567, 1167], [562, 1187], [532, 1193], [486, 1193], [468, 1184]];
+const CAT_HEAD = [462, 1152, 24, 21];
+const EARS = [[[441, 1144], [443, 1118], [461, 1133]], [[465, 1132], [483, 1119], [485, 1145]]];
+const CAT_TAIL = [[560, 1176], [574, 1188], [552, 1195], [522, 1192], [498, 1193]];
+const CAT_EYES = [[452.5, 1151], [472, 1151]];
+const CAT_SIL = (() => {
+  const p = new Path2D();
+  p.addPath(pathFrom(CAT_BODY, { smoothCurve: true }));
+  p.addPath(ellipsePath(...CAT_HEAD));
+  EARS.forEach(e => p.addPath(pathFrom(e)));
+  p.addPath(ellipsePath(536, 1191, 40, 7));
+  return p;
+})();
+
+function catColor(ctx) {
+  glowDot(ctx, 508, 1192, 76, '0,0,0', 0.55);
+  inkLine(ctx, CAT_TAIL, 14, { color: '#d98b45', jitter: 0.25 });
+  inkLine(ctx, CAT_TAIL.slice(2), 9, { color: '#5a3d2e', jitter: 0.2 });
+  const body = pathFrom(CAT_BODY, { smoothCurve: true });
+  wash(ctx, body, linear(ctx, 0, 1138, 0, 1193, [[0, '#fdf6e6'], [1, '#c9bba2']]), [466, 1136, 104, 58], { seed: 150, blot: 6 });
+  ctx.save(); ctx.clip(body);
+  ctx.fillStyle = '#d98b45'; ctx.fill(ellipsePath(536, 1145, 25, 17, 0.2));
+  ctx.fillStyle = '#5a4034'; ctx.fill(ellipsePath(566, 1170, 17, 19));
+  ctx.restore();
+  EARS.forEach((e, i) => {
+    ctx.fillStyle = i ? '#5a4034' : '#d98b45'; ctx.fill(pathFrom(e));
+    const cx = (e[0][0] + e[1][0] + e[2][0]) / 3, cy = (e[0][1] + e[1][1] + e[2][1]) / 3;
+    ctx.fillStyle = '#e8a79c'; ctx.fill(pathFrom(e.map(p => [lerp(cx, p[0], 0.52), lerp(cy, p[1], 0.52) + 2])));
+  });
+  const head = ellipsePath(...CAT_HEAD);
+  wash(ctx, head, linear(ctx, 0, 1131, 0, 1173, [[0, '#fff9ec'], [1, '#d6c9b0']]), [438, 1131, 48, 42], { seed: 151, blot: 5 });
+  ctx.save(); ctx.clip(head);
+  ctx.fillStyle = '#d98b45'; ctx.fill(ellipsePath(444, 1136, 15, 12, -0.4));
+  ctx.fillStyle = '#5a4034'; ctx.fill(ellipsePath(482, 1136, 12, 10, 0.4));
+  ctx.restore();
+  for (const x of [455, 479]) { ctx.fillStyle = '#f6eedc'; ctx.fill(ellipsePath(x, 1188, 11, 6.5)); }
+  CAT_EYES.forEach(([x, y]) => {
+    ctx.fillStyle = '#eda832'; ctx.fill(ellipsePath(x, y, 5.6, 6));
+    ctx.fillStyle = '#1f1410'; ctx.fill(ellipsePath(x, y + 0.3, 2.1, 5));
+    ctx.fillStyle = '#fff'; ctx.fill(ellipsePath(x - 1.8, y - 2.2, 1.6, 1.6));
+  });
+  ctx.fillStyle = '#d77f78'; ctx.fill(pathFrom([[459, 1159], [465.5, 1159], [462.2, 1163]]));
+}
+
+function catLines(ctx, major) {
+  inkLine(ctx, CAT_TAIL.map(p => [p[0], p[1] - 6]), 2.2);
+  inkLine(ctx, CAT_TAIL.map(p => [p[0], p[1] + 5]), 1.8);
+  knockout(ctx, pathFrom(CAT_BODY, { smoothCurve: true }));
+  inkLine(ctx, CAT_BODY, 2.8, { closed: true });
+  EARS.forEach(e => { knockout(ctx, pathFrom(e)); inkLine(ctx, e, 2.5, { sharp: true }); });
+  knockout(ctx, ellipsePath(...CAT_HEAD));
+  inkRing(ctx, ...CAT_HEAD, 2.7);
+  CAT_EYES.forEach(([x, y]) => { inkRing(ctx, x, y, 5.6, 6, 1.7); ctx.fillStyle = INK; ctx.fill(ellipsePath(x, y + 0.3, 1.8, 4.4)); });
+  inkPoly(ctx, [[459, 1159], [465.5, 1159], [462.2, 1163]], 1.4);
+  inkLine(ctx, [[457, 1165], [459.5, 1167], [462.2, 1163.5], [465, 1167], [467.5, 1165]], 1.2, { taper: false });
+  if (!major) for (const d of [-1, 1]) for (let i = 0; i < 3; i++) inkSeg(ctx, 462 + d * 11, 1161 + i * 3, 462 + d * 34, 1156 + i * 6, 0.9);
+  inkArc(ctx, 530, 1172, 22, Math.PI * 1.05, Math.PI * 1.75, 1.8);
+  for (const x of [455, 479]) inkArc(ctx, x, 1188, 10, Math.PI * 0.95, Math.PI * 2.05, 1.7, { ry: 6.5 });
+}
+
+/* ---------- 圖層與可拓目標 ---------- */
+let FADE_MASK = null;
+function fadeMask() {
+  if (FADE_MASK) return FADE_MASK;
+  const k = 2, w = DW / k, h = DH / k, c = makeCanvas(w, h), g = get2d(c), img = g.createImageData(w, h), nz = makeNoise(303);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = x * k + 1, Y = y * k + 1;
+    const d = Math.min((X - 6) / 34, (894 - X) / 26, (Y - 22) / 118, (1468 - Y) / 92);
+    const n = (nz(X * 0.014, Y * 0.014) - 0.5) * 1.05 + (nz(X * 0.046 + 31, Y * 0.046) - 0.5) * 0.34;
+    img.data[(y * w + x) * 4 + 3] = 255 * smooth(-0.04, 1.06, d + n * smooth(1.9, 0.35, d));
+  }
+  g.putImageData(img, 0, 0);
+  return (FADE_MASK = c);
+}
+function applyFade(ctx) {
+  ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(fadeMask(), 0, 0, DW, DH); ctx.restore();
+}
+
+const BG_COLOR_STEPS = [skyColor, mountainColor, groundColor, waterColor, houseColor, porchColor, roofColor, mechanismColor, cordColor, bambooColor, plantsColor, applyFade];
+const BG_LINE_STEPS = [skyLines, waterLines, houseLines, porchLines, roofLines, mechanismLines, cordLines, bambooLines, plantsLines, applyFade];
+
+const PART_DEFS = [
+  { id: 'bg', bbox: [0, 0, DW, DH], isStatic: true, color: ctx => BG_COLOR_STEPS.forEach(f => f(ctx)), lines: (ctx, m) => BG_LINE_STEPS.forEach(f => f(ctx, m)) },
+  { id: 'cloud', bbox: [88, 150, 744, 250], color: cloudColor, lines: cloudLines },
+  { id: 'wheel', bbox: [34, 844, 312, 312], color: wheelColor, lines: wheelLines },
+  { id: 'furin', bbox: [532, 802, 68, 150], color: furinColor, lines: furinLines },
+  { id: 'lantern', bbox: [690, 802, 116, 222], color: lanternColor, lines: lanternLines },
+  { id: 'cat', bbox: [402, 1100, 184, 102], color: catColor, lines: catLines },
+];
+
+const TARGETS = {
+  cloud: { part: 'cloud', sil: CLOUD_SIL, box: [158, 162, 586, 222], step: 15, name: '雲' },
+  eaves: { part: 'bg', sil: EAVES_SIL, box: [240, 576, 620, 258], step: 15, name: '屋簷' },
+  wheel: { part: 'wheel', sil: ellipsePath(WHEEL.x, WHEEL.y, 150, 150), box: [40, 850, 300, 300], step: 14, name: '水車', maxY: WATERLINE },
+  lantern: { part: 'lantern', sil: LANTERN_SIL, box: [696, 832, 104, 152], step: 10, name: '燈籠' },
+  cat: { part: 'cat', sil: CAT_SIL, box: [428, 1114, 144, 84], step: 9, name: '貓', secret: true },
+};
+const MAIN_IDS = ['cloud', 'eaves', 'wheel', 'lantern'];
+
+/* ---------- 拓印引擎：顏料累積在遮罩上，再用遮罩顯出底下圖層 ---------- */
+// own：媒材自身圖層的上色速度（相對於凸線），讓凸線先浮出、顏色後暈開
+const MEDIA = {
+  crayon:   { idx: 0, key: 'color', own: 0.36, flow: 0.20, tint: '#8d6a4c', tintA: 0.17 },
+  charcoal: { idx: 1, key: 'char',  own: 0.50, flow: 0.22, tint: '#39322f', tintA: 0.24 },
+  gold:     { idx: 2, key: 'gold',  own: 0.62, flow: 0.19, tint: '#b88a2e', tintA: 0.20 },
+};
+const MEDIA_NAMES = ['crayon', 'charcoal', 'gold'];
+const WAX = { x: -150, y: -330, w: 1200, h: 2160 };
+const BATCH = 3;   // 固定每 3 枚筆印合成一次：結果與畫面更新率無關，重播也能還原
+
+function periodicNoise(P, seed) {
+  const rng = mulberry32(seed), t = new Float32Array(P * P);
+  for (let i = 0; i < t.length; i++) t[i] = rng();
+  const at = (x, y) => t[(y % P) * P + (x % P)];
+  return (x, y) => {
+    const fx = x * P / 256, fy = y * P / 256, xi = Math.floor(fx), yi = Math.floor(fy);
+    const u = smooth(0, 1, fx - xi), v = smooth(0, 1, fy - yi);
+    return lerp(lerp(at(xi, yi), at(xi + 1, yi), u), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v);
+  };
+}
+const TOOTH_A = periodicNoise(112, 401), TOOTH_B = periodicNoise(48, 402), TOOTH_C = periodicNoise(20, 403);
+
+function toothTile(name, rough) {   // rough: 0..1
+  const rng = mulberry32(name.length * 99 + 7);
+  const c = makeCanvas(256, 256), g = get2d(c), img = g.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    let n, t;
+    if (name === 'charcoal') {           // 斜向條紋顆粒
+      n = TOOTH_A((x * 2 + y) & 255, (y + 256 - ((x >> 1) & 255)) & 255) * 0.62 + TOOTH_B(x, y) * 0.22 + rng() * 0.16;
+      t = smooth(0.40, 0.66, n);
+    } else if (name === 'gold') {        // 稀疏砂粒
+      n = TOOTH_A(x, y) * 0.55 + TOOTH_B(x, y) * 0.2 + rng() * 0.25;
+      t = smooth(0.47, 0.68, n);
+    } else {                             // 蠟筆：紙的凸點先沾色
+      n = TOOTH_A(x, y) * 0.58 + TOOTH_B(x, y) * 0.27 + TOOTH_C(x, y) * 0.07 + rng() * 0.08;
+      t = smooth(0.37, 0.63, n);
+    }
+    img.data[(y * 256 + x) * 4 + 3] = 255 * lerp(1, 0.05 + 0.95 * t, rough);
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+const Engine = {
+  S: 1, parts: [], byId: {}, glints: [], teeth: new Map(), version: 0,
+  damage: null, fresh: true,   // 靜止底層哪一塊需要重畫（設計座標）
+  hurt(x0, y0, x1, y1) {
+    const d = this.damage;
+    this.damage = d ? [Math.min(d[0], x0), Math.min(d[1], y0), Math.max(d[2], x1), Math.max(d[3], y1)] : [x0, y0, x1, y1];
+  },
+
+  init(S) {
+    this.S = S;
+    this.parts = PART_DEFS.map(def => {
+      const [x, y, w, h] = def.bbox;
+      const p = { def, id: def.id, isStatic: !!def.isStatic, x, y, w, h, pw: Math.ceil(w * S), ph: Math.ceil(h * S),
+        art: {}, mask: {}, used: {}, dirty: null, xf: { px: x + w / 2, py: y + h / 2, rot: 0, tx: 0, ty: 0, sc: 1 } };
+      p.art.color = this.renderArt(p, def.color);
+      granulate(p.art.color, 0.85);
+      p.art.line = this.renderArt(p, g => def.lines(g, false));
+      if (!p.isStatic) {
+        p.art.base = makeCanvas(p.pw, p.ph);
+        const g = get2d(p.art.base);
+        g.drawImage(p.art.color, 0, 0); g.drawImage(p.art.line, 0, 0);
+        g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ebe2cd'; g.fillRect(0, 0, p.pw, p.ph);
+      }
+      p.mask.line = makeCanvas(p.pw, p.ph);
+      p.mask.color = makeCanvas(p.pw, p.ph);
+      p.comp = makeCanvas(p.pw, p.ph);
+      return p;
+    });
+    this.parts.forEach(p => (this.byId[p.id] = p));
+    // 暫存畫布輪流使用：剛被拿去當來源的畫布，若馬上又被改寫，瀏覽器得整張複製一份，很吃力
+    this.tmps = Array.from({ length: 12 }, () => makeCanvas(256, 256)); this.tmpI = 0;
+    this.scratches = Array.from({ length: 16 }, () => makeCanvas(256, 256)); this.scrI = 0;
+    this.brush = makeCanvas(128, 128);
+    const bg = get2d(this.brush);
+    bg.fillStyle = radial(bg, 64, 64, 0, 64, [[0, 'rgba(0,0,0,1)'], [0.52, 'rgba(0,0,0,0.86)'], [0.78, 'rgba(0,0,0,0.42)'], [1, 'rgba(0,0,0,0)']]);
+    bg.fillRect(0, 0, 128, 128);
+    this.waxS = S * 0.7;
+    this.wax = makeCanvas(WAX.w * this.waxS, WAX.h * this.waxS);
+    this.buildEmboss();
+    this.buildRidge();
+  },
+
+  renderArt(p, fn) {
+    const c = makeCanvas(p.pw, p.ph), g = get2d(c);
+    g.setTransform(this.S, 0, 0, this.S, -p.x * this.S, -p.y * this.S);
+    fn(g);
+    return c;
+  },
+
+  /* 紙面下若隱若現的浮雕 */
+  buildEmboss() {
+    const k = 0.62;
+    const make = color => {
+      const c = makeCanvas(DW * k, DH * k), g = get2d(c);
+      this.parts.forEach(p => g.drawImage(p.art.line, p.x * k, p.y * k, p.pw / this.S * k, p.ph / this.S * k));
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+      return c;
+    };
+    this.emboss = { dark: make('#6d5636'), light: make('#fffef8') };
+  },
+
+  /* 低解析度「藏線地圖」：指尖滑過時查表 */
+  buildRidge() {
+    const k = 0.25, gw = Math.ceil(DW * k), gh = Math.ceil(DH * k), c = makeCanvas(gw, gh), g = get2d(c, { willReadFrequently: true });
+    PART_DEFS.forEach(def => {
+      const [x, y, w, h] = def.bbox, t = makeCanvas(w * 0.5, h * 0.5), tg = get2d(t);
+      tg.setTransform(0.5, 0, 0, 0.5, -x * 0.5, -y * 0.5);
+      def.lines(tg, true);
+      g.drawImage(t, x * k, y * k, t.width * 0.5, t.height * 0.5);
+    });
+    const d = g.getImageData(0, 0, gw, gh).data, map = new Uint8Array(gw * gh);
+    for (let i = 0; i < map.length; i++) map[i] = d[i * 4 + 3];
+    this.ridge = { map, gw, gh, k };
+  },
+  ridgeAt(x, y, rad = 7) {
+    const { map, gw, gh, k } = this.ridge;
+    let best = 0;
+    const x0 = Math.floor((x - rad) * k), x1 = Math.floor((x + rad) * k), y0 = Math.floor((y - rad) * k), y1 = Math.floor((y + rad) * k);
+    for (let j = Math.max(0, y0); j <= Math.min(gh - 1, y1); j++)
+      for (let i = Math.max(0, x0); i <= Math.min(gw - 1, x1); i++) if (map[j * gw + i] > best) best = map[j * gw + i];
+    return best / 255;
+  },
+
+  /* 需要時才建立炭筆版與金箔版圖層（省記憶體）。逐列處理、可分次完成，第一次選筆時畫面不會頓住 */
+  mediumJob(p, key) {
+    if (!p.jobs) p.jobs = {};
+    if (p.jobs[key]) return p.jobs[key];
+    const reader = get2d(makeCanvas(p.pw, p.ph), { willReadFrequently: true });
+    reader.drawImage(p.art.color, 0, 0);
+    const s = reader.getImageData(0, 0, p.pw, p.ph).data;
+    const out = makeCanvas(p.pw, p.ph), g = get2d(out), img = g.createImageData(p.pw, p.ph);
+    const d = img.data, rng = mulberry32(p.pw * 3 + 1);
+    let y = 0, i = 0;
+    const finish = () => {
+      g.putImageData(img, 0, 0);
+      if (key === 'gold') {                  // 凸線鋪一層亮金
+        const l = makeCanvas(p.pw, p.ph), lg = get2d(l);
+        lg.drawImage(p.art.line, 0, 0);
+        lg.globalCompositeOperation = 'source-in';
+        lg.fillStyle = linear(lg, 0, 0, p.pw * 0.6, p.ph, [[0, '#4e3309'], [0.2, '#916b1e'], [0.38, '#5a3c0d'], [0.56, '#a37c28'], [0.76, '#523609'], [1, '#876219']]);
+        lg.fillRect(0, 0, p.pw, p.ph);
+        g.drawImage(l, 0, 0);
+      }
+      p.art[key] = out;
+      delete p.jobs[key];
+    };
+    return (p.jobs[key] = {
+      /* ms：這一次最多做多久；回傳 true 表示已全部完成 */
+      step(ms = Infinity) {
+        const t0 = performance.now();
+        while (y < p.ph) {
+          for (let x = 0; x < p.pw; x++, i += 4) {
+            const a = s[i + 3];
+            if (!a) continue;
+            const lum = (s[i] * 0.299 + s[i + 1] * 0.587 + s[i + 2] * 0.114) / 255;
+            if (key === 'char') {
+              const dk = clamp((0.95 - lum) * 1.16, 0, 1);
+              d[i] = 42; d[i + 1] = 35; d[i + 2] = 36;
+              d[i + 3] = a * (0.04 + 0.9 * Math.pow(dk, 1.18));
+            } else {
+              const cell = TOOTH_A((x * 1.6) & 255, (y * 1.6) & 255), hit = cell * 0.7 + rng() * 0.3;
+              const dense = 0.8 - lum * 0.5;
+              if (lum < 0.2) {                       // 墨色筆畫（含燈籠上的字）不撒粉
+                d[i] = 62; d[i + 1] = 38; d[i + 2] = 10; d[i + 3] = a * 0.92;
+              } else if (hit > dense) {
+                const v = rng();
+                d[i] = 148 + v * 98; d[i + 1] = 104 + v * 100; d[i + 2] = 26 + v * 84; d[i + 3] = a * 0.97;
+              } else {
+                const dk = 1 - lum;
+                d[i] = 150 - dk * 70; d[i + 1] = 112 - dk * 62; d[i + 2] = 48 - dk * 24; d[i + 3] = a * (0.2 + dk * 0.42);
+              }
+            }
+          }
+          y++;
+          if (ms < Infinity && (y & 7) === 0 && performance.now() - t0 > ms) return false;
+        }
+        finish();
+        return true;
+      },
+    });
+  },
+  prepareMedium(p, key, ms = Infinity) {
+    if (!p.mask[key]) p.mask[key] = makeCanvas(p.pw, p.ph);
+    if (p.art[key] || key === 'color') return true;
+    return this.mediumJob(p, key).step(ms);
+  },
+  ensureMedium(p, key) { this.prepareMedium(p, key); },
+
+  tooth(ctx, medium, rough) {
+    const bucket = Math.round(clamp(rough, 0, 100) / 10), key = medium + bucket;
+    let pat = this.teeth.get(key);
+    if (!pat) { pat = ctx.createPattern(toothTile(medium, bucket / 10), 'repeat'); this.teeth.set(key, pat); }
+    return pat;
+  },
+
+  grow(c, w, h) {
+    if (c.width < w) c.width = Math.ceil(w / 256) * 256;
+    if (c.height < h) c.height = Math.ceil(h / 256) * 256;
+  },
+
+  /* 設計座標的方塊 → 零件畫布上的外框；零件正在動（轉、移、縮）時，換算它當下的位置 */
+  partRect(p, ax, ay, bx, by) {
+    const S = this.S;
+    if (p.isStatic) return [(ax - p.x) * S, (ay - p.y) * S, (bx - p.x) * S, (by - p.y) * S];
+    const f = p.xf, c = Math.cos(-f.rot), s = Math.sin(-f.rot);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const [x, y] of [[ax, ay], [bx, ay], [ax, by], [bx, by]]) {
+      const dx = x - f.px - f.tx, dy = y - f.py - f.ty;
+      const u = (dx * c - dy * s) / f.sc + f.px - p.x, v = (dx * s + dy * c) / f.sc + f.py - p.y;
+      if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v;
+    }
+    return [x0 * S - 2, y0 * S - 2, x1 * S + 2, y1 * S + 2];
+  },
+
+  /* 要在零件上畫某種媒材：先備好圖層，並記下它被用過 */
+  use(p, key) {
+    this.ensureMedium(p, key);
+    p.used[key] = true;
+  },
+
+  markDirty(p, x0, y0, x1, y1) {
+    x0 = clamp(Math.floor(x0), 0, p.pw); y0 = clamp(Math.floor(y0), 0, p.ph);
+    x1 = clamp(Math.ceil(x1), 0, p.pw); y1 = clamp(Math.ceil(y1), 0, p.ph);
+    if (x1 <= x0 || y1 <= y0) return;
+    const d = p.dirty;
+    p.dirty = d ? [Math.min(d[0], x0), Math.min(d[1], y0), Math.max(d[2], x1), Math.max(d[3], y1)] : [x0, y0, x1, y1];
+  },
+
+  /* 把一小批筆印（設計座標）蓋上去 */
+  stampBatch(stamps, medium, rough) {
+    if (!stamps.length) return;
+    const S = this.S, m = MEDIA[medium];
+    let ax = 1e9, ay = 1e9, bx = -1e9, by = -1e9;
+    for (const s of stamps) { ax = Math.min(ax, s.x - s.r); ay = Math.min(ay, s.y - s.r); bx = Math.max(bx, s.x + s.r); by = Math.max(by, s.y + s.r); }
+    this.hurt(ax - 3, ay - 3, bx + 3, by + 3);
+    const X = Math.floor(ax * S) - 1, Y = Math.floor(ay * S) - 1;
+    const W = Math.min(1536, Math.ceil(bx * S) + 1 - X), H = Math.min(1536, Math.ceil(by * S) + 1 - Y);
+    const tmp = this.tmps[this.tmpI++ % this.tmps.length];
+    this.grow(tmp, W, H);
+    const t = get2d(tmp);
+    t.save();
+    t.beginPath(); t.rect(0, 0, W, H); t.clip();
+    t.clearRect(0, 0, W, H);
+    for (const s of stamps) {
+      const r = s.r * S;
+      t.globalAlpha = clamp(s.a * m.flow, 0, 1);
+      t.drawImage(this.brush, s.x * S - X - r, s.y * S - Y - r, r * 2, r * 2);
+    }
+    t.globalAlpha = 1;
+    t.globalCompositeOperation = 'destination-in';
+    t.translate(-X, -Y);
+    t.fillStyle = this.tooth(t, medium, rough);
+    t.fillRect(X, Y, W, H);
+    t.globalCompositeOperation = 'source-in'; t.fillStyle = m.tint; t.fillRect(X, Y, W, H);   // 蠟色：顏色在這一步定好
+    t.restore();
+
+    for (const p of this.parts) {
+      const pad = p.isStatic ? 0 : 36;
+      if (bx < p.x - pad || ax > p.x + p.w + pad || by < p.y - pad || ay > p.y + p.h + pad) continue;
+      this.use(p, m.key);
+      const f = p.xf;
+      for (const [key, alpha] of [['line', 1], [m.key, m.own]]) {
+        const g = get2d(p.mask[key]);
+        g.save();
+        g.scale(S, S); g.translate(-p.x, -p.y);
+        g.translate(f.px, f.py); g.scale(1 / f.sc, 1 / f.sc); g.rotate(-f.rot); g.translate(-f.px - f.tx, -f.py - f.ty);
+        g.scale(1 / S, 1 / S);
+        g.globalAlpha = alpha;
+        g.drawImage(tmp, 0, 0, W, H, X, Y, W, H);
+        g.restore();
+      }
+      this.markDirty(p, ...this.partRect(p, X / S, Y / S, (X + W) / S, (Y + H) / S));
+    }
+
+    // 紙上留下的蠟色（塗出界也看得到、不扣分）
+    const wg = get2d(this.wax), k = this.waxS;
+    wg.globalAlpha = m.tintA;
+    wg.drawImage(tmp, 0, 0, W, H, (X / S - WAX.x) * k, (Y / S - WAX.y) * k, W / S * k, H / S * k);
+    wg.globalAlpha = 1;
+    this.version++;
+  },
+
+  layer(p, art, mask, r, alpha = 1) {
+    const [x, y, w, h] = r, sc = this.scratches[this.scrI++ % this.scratches.length];
+    this.grow(sc, w, h);
+    const s = get2d(sc);
+    s.save();
+    s.beginPath(); s.rect(0, 0, w, h); s.clip();
+    s.clearRect(0, 0, w, h);
+    s.drawImage(art, x, y, w, h, 0, 0, w, h);
+    s.globalCompositeOperation = 'destination-in';
+    s.drawImage(mask, x, y, w, h, 0, 0, w, h);
+    s.restore();
+    const g = get2d(p.comp);
+    g.globalAlpha = alpha;
+    g.drawImage(sc, 0, 0, w, h, x, y, w, h);
+    g.globalAlpha = 1;
+  },
+
+  compose() {
+    for (const p of this.parts) {
+      if (!p.dirty) continue;
+      const [x0, y0, x1, y1] = p.dirty;
+      p.dirty = null;
+      for (let ty = y0; ty < y1; ty += 512) for (let tx = x0; tx < x1; tx += 512) {
+        const r = [tx, ty, Math.min(512, x1 - tx), Math.min(512, y1 - ty)];
+        get2d(p.comp).clearRect(...r);
+        if (!p.isStatic) this.layer(p, p.art.base, p.mask.line, r);
+        this.layer(p, p.art.color, p.mask.color, r);
+        if (p.used.char) this.layer(p, p.art.char, p.mask.char, r);
+        this.layer(p, p.art.line, p.mask.line, r, 0.94);
+        if (p.used.gold) this.layer(p, p.art.gold, p.mask.gold, r);
+      }
+    }
+  },
+
+  dirtyAll() { this.parts.forEach(p => (p.dirty = [0, 0, p.pw, p.ph])); this.fresh = true; this.version++; },
+
+  clear() {
+    this.parts.forEach(p => {
+      for (const k in p.mask) get2d(p.mask[k]).clearRect(0, 0, p.pw, p.ph);
+      get2d(p.comp).clearRect(0, 0, p.pw, p.ph);
+      p.dirty = null; p.used = {};
+    });
+    get2d(this.wax).clearRect(0, 0, this.wax.width, this.wax.height);
+    this.glints.length = 0;
+    this.fresh = true; this.damage = null;
+    this.version++;
+  },
+};
+
+/* ---------- 完成度：用各物件的取樣點記錄，不讀回整張畫布 ---------- */
+const FULL_AT = 0.6, CELL = 64;   // 取樣點累積到 FULL_AT 就算拓足
+const Tracker = {
+  targets: {}, grid: new Map(),
+  init() {
+    const probe = get2d(makeCanvas(1, 1));
+    this.grid.clear();
+    for (const id in TARGETS) {
+      const T = TARGETS[id], pts = [], [bx, by, bw, bh] = T.box;
+      for (let y = by + T.step / 2; y < by + bh; y += T.step)
+        for (let x = bx + T.step / 2; x < bx + bw; x += T.step)
+          if (probe.isPointInPath(T.sil, x, y) && !(T.maxY && y > T.maxY)) pts.push([x, y]);
+      const t = (this.targets[id] = { id, pts, val: new Float32Array(pts.length), score: 0, use: [0, 0, 0], last: null });
+      pts.forEach(([x, y], i) => {
+        const key = ((x / CELL) | 0) * 100 + ((y / CELL) | 0);
+        if (!this.grid.has(key)) this.grid.set(key, []);
+        this.grid.get(key).push([t, i]);
+      });
+    }
+  },
+  add(x, y, r, dep, mi) {
+    const r2 = r * r;
+    for (let cx = ((x - r) / CELL) | 0; cx <= (((x + r) / CELL) | 0); cx++)
+      for (let cy = ((y - r) / CELL) | 0; cy <= (((y + r) / CELL) | 0); cy++) {
+        const list = this.grid.get(cx * 100 + cy);
+        if (!list) continue;
+        for (const [t, i] of list) {
+          const p = t.pts[i], d2 = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+          if (d2 >= r2) continue;
+          const v = t.val[i], nv = v + (1 - v) * dep * (1 - 0.55 * d2 / r2);
+          t.val[i] = nv; t.last = [x, y];
+          if (v < FULL_AT) { const gain = (Math.min(nv, FULL_AT) - v) / FULL_AT; t.score += gain; t.use[mi] += gain; }   // 連續計分：進度跟著手慢慢長
+        }
+      }
+  },
+  ratio(id) { const t = this.targets[id]; return t.pts.length ? Math.min(1, t.score / t.pts.length) : 0; },
+  mix(id) { const u = this.targets[id].use, s = u[0] + u[1] + u[2]; return s ? u.map(v => Math.round(v / s * 100) / 100) : null; },
+  reset() { Object.values(this.targets).forEach(t => { t.val.fill(0); t.score = 0; t.use = [0, 0, 0]; t.last = null; }); },
+};
+
+/* ---------- 筆畫：產生筆印、記錄成可重播的軌跡 ---------- */
+const GLINT_MAX = 900;
+const Strokes = {
+  log: [], cur: null, queue: [], carry: 0, last: null, rng: null,
+  heat: new Uint8Array(30 * 48),   // 粗格紀錄哪裡拓過（藏線反光只在還沒拓開的地方出現）
+  mark(x, y, r) {
+    const k = r * 0.5;
+    for (let cy = Math.max(0, ((y - k) / 32) | 0); cy <= Math.min(47, ((y + k) / 32) | 0); cy++)
+      for (let cx = Math.max(0, ((x - k) / 32) | 0); cx <= Math.min(29, ((x + k) / 32) | 0); cx++)
+        if (this.heat[cy * 30 + cx] < 250) this.heat[cy * 30 + cx]++;
+  },
+  heatAt(x, y) { const cx = Math.floor(x / 32), cy = Math.floor(y / 32); return cx >= 0 && cx < 30 && cy >= 0 && cy < 48 ? this.heat[cy * 30 + cx] : 0; },
+
+  partAt(x, y) {
+    const probe = this.probe || (this.probe = get2d(makeCanvas(1, 1)));
+    for (const [id, sil] of [['cat', CAT_SIL], ['lantern', LANTERN_SIL], ['furin', FURIN_SIL], ['wheel', TARGETS.wheel.sil], ['cloud', CLOUD_SIL]]) {
+      const [lx, ly] = invXfPoint(Engine.byId[id].xf, x, y);   // 物件在動時，換回它自己的座標
+      if (probe.isPointInPath(sil, lx, ly)) return [id, lx, ly];
+    }
+    return ['bg', x, y];
+  },
+  open(entry, index) {
+    this.cur = entry; this.carry = 0; this.last = null; this.queue.length = 0;
+    this.rng = mulberry32(index * 7919 + 17);
+  },
+  stamp(x, y, a) {
+    const e = this.cur, m = MEDIA[e.m];
+    this.queue.push({ x, y, r: e.r, a });
+    this.mark(x, y, e.r);
+    Tracker.add(x, y, e.r, clamp(a * m.flow * 0.2, 0, 1), m.idx);   // 同一處要來回拓兩三下才算數
+    if (e.m === 'gold' && this.rng() < 0.3) {
+      const gx = x + (this.rng() - 0.5) * e.r * 1.5, gy = y + (this.rng() - 0.5) * e.r * 1.5;
+      const [part, lx, ly] = this.partAt(gx, gy);
+      Engine.glints.push({ x: lx, y: ly, ph: this.rng() * TAU, s: 3 + this.rng() * 6, part });
+      if (Engine.glints.length > GLINT_MAX) Engine.glints.splice(0, 60);
+    }
+    if (this.queue.length >= BATCH) this.flush();
+  },
+  flush() { if (this.queue.length && this.cur) Engine.stampBatch(this.queue.splice(0), this.cur.m, this.cur.g); },
+  feed(x, y, a) {
+    if (!this.last) { this.last = [x, y]; this.stamp(x, y, a * 0.9); return; }
+    const [px, py] = this.last, len = Math.hypot(x - px, y - py), gap = Math.max(3, this.cur.r * 0.26);
+    let d = gap - this.carry;
+    while (d <= len) { const t = d / len; this.stamp(lerp(px, x, t), lerp(py, y, t), a); d += gap; }
+    this.carry = len - (d - gap);
+    this.last = [x, y];
+  },
+  begin(x, y, medium, r, rough) {
+    const e = { m: medium, r: Math.round(r), g: Math.round(rough), p: [] };
+    this.log.push(e);
+    this.open(e, this.log.length - 1);
+    this.add(x, y, 1);
+  },
+  add(x, y, a) {
+    if (!this.cur) return;
+    x = Math.round(x); y = Math.round(y);
+    const q = Math.round(a * 100);
+    this.cur.p.push(x, y, q);
+    this.feed(x, y, q / 100);
+  },
+  end() { this.flush(); this.cur = null; this.last = null; },
+
+  /* 重播紀錄（讀檔、開畫冊）。分段執行避免畫面卡住 */
+  async replay(entries, onProgress) {
+    this.log = [];
+    let t0 = performance.now();
+    for (let n = 0; n < entries.length; n++) {
+      const e = entries[n];
+      this.log.push(e);
+      if (e.f) { if (TARGETS[e.f]) makeBloom(e.f, e.mix, e.o).step(99); continue; }
+      if (!MEDIA[e.m] || !Array.isArray(e.p)) continue;
+      this.open(e, this.log.length - 1);
+      for (let i = 0; i + 2 < e.p.length; i += 3) {
+        this.feed(e.p[i], e.p[i + 1], e.p[i + 2] / 100);
+        if (performance.now() - t0 > 24) {
+          if (onProgress) onProgress(n / entries.length);
+          await new Promise(res => setTimeout(res, 0));
+          t0 = performance.now();
+        }
+      }
+      this.flush(); this.cur = null; this.last = null;
+    }
+    Engine.compose();
+  },
+  reset() { this.log = []; this.cur = null; this.last = null; this.queue.length = 0; this.heat.fill(0); },
+};
+
+/* ---------- 達標後的水彩暈開：保留原本拓出的深淺 ---------- */
+function makeBloom(id, mix, origin) {
+  const T = TARGETS[id], part = Engine.byId[T.part], S = Engine.S;
+  const o = origin || [T.box[0] + T.box[2] / 2, T.box[1] + T.box[3] / 2];
+  const rng = mulberry32(id.length * 313 + 5);
+  const pts = Tracker.targets[id].pts.map(p => [p[0], p[1], Math.hypot(p[0] - o[0], p[1] - o[1]) + rng() * 46]).sort((a, b) => a[2] - b[2]);
+  const [c, ch, g] = mix || [1, 0, 0];
+  const plan = [['line', 1, 0.76], ['color', clamp(c + g * 0.45, 0, 1), 0.72]];
+  if (ch > 0.04) plan.push(['char', ch, 0.72]);
+  if (g > 0.04) plan.push(['gold', g, 0.74]);
+  plan.forEach(([k]) => { if (k !== 'line') Engine.use(part, k); });
+  const paint = fn => plan.forEach(([key, share, floor]) => {
+    const m = get2d(part.mask[key]);
+    m.save();
+    m.setTransform(S, 0, 0, S, -part.x * S, -part.y * S);
+    if (!soft) m.clip(T.sil);
+    fn(m, share, floor);
+    m.restore();
+  });
+  const soft = !!T.soft;   // 沒有硬邊界的暈開（暖光照出茶屋）
+  const dirty = () => {
+    const [x, y, w, h] = T.box;
+    const pad = soft ? 70 : 20;
+    Engine.markDirty(part, (x - part.x - pad) * S, (y - part.y - pad) * S, (x + w - part.x + pad) * S, (y + h - part.y + pad) * S);
+    if (part.isStatic) Engine.hurt(x - pad, y - pad, x + w + pad, y + h + pad);
+    Engine.version++;
+  };
+  return {
+    id, t: 0, dur: 1.5, i: 0, done: false,
+    step(dt) {
+      if (this.done) return true;
+      this.t += dt;
+      const upto = Math.floor(pts.length * smooth(0, 1, this.t / this.dur));
+      if (upto > this.i) {
+        const from = this.i, R = T.step * 2.4;
+        paint((m, share) => {
+          m.globalAlpha = (soft ? 0.075 : 0.2) * share;
+          for (let k = from; k < upto; k++) m.drawImage(Engine.brush, pts[k][0] - R, pts[k][1] - R, R * 2, R * 2);
+        });
+        this.i = upto; dirty();
+      }
+      if (this.t >= this.dur) {
+        if (!soft) paint((m, share, floor) => { m.fillStyle = `rgba(0,0,0,${floor * share})`; m.fillRect(part.x, part.y, part.w, part.h); });
+        this.done = true; dirty();
+      }
+      return this.done;
+    },
+  };
+}
+
+/* ---------- 聲景：全部用 Web Audio 即時合成 ---------- */
+const FRICTION = {
+  finger:   { src: 'soft',     hp: 140,  lo: 420,  span: 900,  gain: 0.20 },
+  crayon:   { src: 'crayon',   hp: 260,  lo: 700,  span: 3300, gain: 0.55 },
+  charcoal: { src: 'charcoal', hp: 900,  lo: 2200, span: 6200, gain: 0.46 },
+  gold:     { src: 'soft',     hp: 1400, lo: 2600, span: 4200, gain: 0.28 },
+};
+
+const Sound = {
+  ctx: null, muted: false, fricVol: 0.7, rainVol: 0.6, rainLevel: 0, wheelLevel: 0, nodes: null, kind: null, fade: 1,
+
+  unlock() {
+    try {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.build();
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } catch (e) { console.warn('audio unavailable', e); }
+  },
+  get ready() { return !!this.ctx && this.ctx.state === 'running'; },
+
+  buffer(sec, fn) {
+    const c = this.ctx, b = c.createBuffer(1, Math.floor(c.sampleRate * sec), c.sampleRate), d = b.getChannelData(0);
+    fn(d, c.sampleRate);
+    return b;
+  },
+  gain(v, to) { const g = this.ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; },
+  filter(type, f, q, to) { const n = this.ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (to) n.connect(to); return n; },
+  loop(buf, to, offset = 0) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(to); s.start(0, offset); return s; },
+
+  build() {
+    const c = this.ctx, rng = mulberry32(2024);
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.2;
+    comp.connect(c.destination);
+    const analyser = c.createAnalyser(); analyser.fftSize = 2048; analyser.connect(comp);
+    const master = this.gain(this.muted ? 0 : 1, analyser);
+    const fx = this.gain(1, master), amb = this.gain(1, master);
+
+    const white = this.buffer(3, d => { for (let i = 0; i < d.length; i++) d[i] = rng() * 2 - 1; });
+    const brown = this.buffer(4, d => { let v = 0; for (let i = 0; i < d.length; i++) { v = (v + (rng() * 2 - 1) * 0.02) / 1.02; d[i] = v * 3.4; } });
+    // 顆粒感：噪音乘上稀疏的「紙齒」包絡
+    const grainy = (every, decay, floor) => this.buffer(2.4, d => {
+      let env = 0;
+      for (let i = 0; i < d.length; i++) {
+        if (rng() < 1 / every) env = 0.35 + rng() * 0.65;
+        env *= decay;
+        d[i] = (rng() * 2 - 1) * (floor + env * (1 - floor));
+      }
+    });
+    const buffers = { white, brown, crayon: grainy(150, 0.988, 0.2), charcoal: grainy(300, 0.975, 0.1), soft: grainy(40, 0.995, 0.5) };
+
+    const fricGain = this.gain(0, fx);
+    const lp = this.filter('lowpass', 1500, 0.6, fricGain);
+    const hp = this.filter('highpass', 260, 0.5, lp);
+    const pick = {};
+    for (const k of ['soft', 'crayon', 'charcoal']) { pick[k] = this.gain(0, hp); this.loop(buffers[k], pick[k], rng()); }
+    const ridgeGain = this.gain(0, fx);
+    const ridgeBP = this.filter('bandpass', 2300, 4.5, ridgeGain);
+    this.loop(buffers.crayon, ridgeBP, 0.7);
+
+    const rain = this.gain(0, amb);
+    this.loop(white, this.filter('bandpass', 2300, 0.45, this.gain(0.20, rain)), 0.2);
+    this.loop(white, this.filter('highpass', 5200, 0.5, this.filter('lowpass', 9800, 0.5, this.gain(0.075, rain))), 1.4);
+    const rumbleG = this.gain(0.2, rain);
+    this.loop(brown, this.filter('lowpass', 480, 0.4, rumbleG), 0.5);
+    const lfo = c.createOscillator(), lfoAmt = this.gain(0.07);
+    lfo.frequency.value = 0.11; lfo.connect(lfoAmt); lfoAmt.connect(rumbleG.gain); lfo.start();
+
+    const wheel = this.gain(0, amb);
+    const wheelAM = this.gain(0.62, wheel);
+    this.loop(brown, this.filter('lowpass', 1100, 0.5, wheelAM), 1.9);
+    this.loop(white, this.filter('bandpass', 760, 1.6, this.gain(0.22, wheelAM)), 0.9);
+    const slosh = c.createOscillator(), sloshAmt = this.gain(0.36);
+    slosh.frequency.value = 1.5; slosh.connect(sloshAmt); sloshAmt.connect(wheelAM.gain); slosh.start();
+
+    this.nodes = { master, fx, amb, analyser, buffers, fricGain, lp, hp, pick, ridgeGain, ridgeBP, rain, wheel };
+    this.timer = setInterval(() => this.drops(), 90);
+    this.scheduled = 0;
+  },
+
+  setMuted(m) { this.muted = m; if (this.nodes) this.nodes.master.gain.setTargetAtTime(m ? 0 : this.fade, this.ctx.currentTime, 0.05); },
+  setFade(v) { this.fade = v; if (this.nodes && !this.muted) this.nodes.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.25); },
+
+  friction(speed, kind, ridge) {
+    if (!this.ready) return;
+    const n = this.nodes, t = this.ctx.currentTime, f = FRICTION[kind] || FRICTION.crayon;
+    if (this.kind !== kind) {
+      for (const k in n.pick) n.pick[k].gain.setTargetAtTime(k === f.src ? 1 : 0, t, 0.02);
+      n.hp.frequency.setTargetAtTime(f.hp, t, 0.02);
+      this.kind = kind;
+    }
+    const v = speed > 14 ? clamp(speed / 1500, 0, 1) : 0;
+    const g = v ? (0.12 + 0.88 * Math.pow(v, 0.62)) * f.gain * this.fricVol : 0;
+    n.fricGain.gain.setTargetAtTime(g, t, v ? 0.03 : 0.045);
+    n.lp.frequency.setTargetAtTime(f.lo + f.span * Math.pow(v, 0.8) + ridge * 900, t, 0.035);
+    n.ridgeGain.gain.setTargetAtTime(v && ridge > 0.2 ? ridge * (0.18 + 0.42 * v) * this.fricVol : 0, t, 0.018);
+    n.ridgeBP.frequency.setTargetAtTime(1800 + v * 1500, t, 0.03);
+    if (kind === 'gold' && v && Math.random() < v * 0.28) this.tone(3600 + Math.random() * 3200, 0.012 * this.fricVol, 0.002, 0.16);
+  },
+  silence() { if (this.ready) this.friction(0, this.kind || 'crayon', 0); },
+
+  tone(freq, amp, attack, decay, o = {}) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime + (o.delay || 0), osc = c.createOscillator(), g = this.gain(0);
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.glide || decay));
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+    osc.connect(g);
+    let out = g;
+    if (o.pan !== undefined && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = o.pan; g.connect(p); out = p; }
+    out.connect(o.bus || this.nodes.fx);
+    osc.start(t); osc.stop(t + attack + decay + 0.05);
+  },
+  burst(freq, q, amp, decay, o = {}) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime + (o.delay || 0), s = c.createBufferSource(), g = this.gain(0, o.bus || this.nodes.fx);
+    const f = this.filter(o.type || 'bandpass', freq, q, g);
+    s.buffer = this.nodes.buffers.white; s.loop = true; s.connect(f);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + (o.attack || 0.002));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (o.attack || 0.002) + decay);
+    if (o.sweep) f.frequency.exponentialRampToValueAtTime(o.sweep, t + decay);
+    s.start(t, Math.random() * 2); s.stop(t + decay + (o.attack || 0) + 0.05);
+  },
+
+  /* 指尖碰到紙下的線 */
+  ridgeTick(strength) {
+    const v = this.fricVol;
+    this.burst(2100 + Math.random() * 900, 3.5, 0.34 * strength * v, 0.028);
+    this.tone(330 + Math.random() * 60, 0.055 * strength * v, 0.002, 0.05);
+  },
+
+  setRain(v) { this.rainLevel = v; this.ramp('rain', v * this.rainVol * 1.25, 0.5); },
+  setWheel(v) { this.wheelLevel = v; this.ramp('wheel', v * this.rainVol * 0.34, 0.4); },
+  targets: {},
+  ramp(name, to, tau) {   // 每幀都會呼叫，數值有變才排程
+    if (!this.nodes || (this.targets[name] !== undefined && Math.abs(this.targets[name] - to) < 0.003)) return;
+    this.targets[name] = to;
+    this.nodes[name].gain.setTargetAtTime(to, this.ctx.currentTime, tau);
+  },
+
+  /* 零星雨滴：排程到音訊時鐘上 */
+  drops() {
+    if (!this.ready || this.rainLevel < 0.05 || this.muted) return;
+    const now = this.ctx.currentTime, window_ = document.hidden ? 1.2 : 0.18;
+    let t = Math.max(this.scheduled, now);
+    while (t < now + window_) {
+      const delay = t - now, pan = Math.random() * 1.6 - 0.8, vol = this.rainVol * this.rainLevel;
+      if (Math.random() < 0.68) this.burst(2600 + Math.random() * 3800, 7, (0.025 + Math.random() * 0.07) * vol, 0.022, { delay, bus: this.nodes.amb });
+      else { const f = 620 + Math.random() * 900; this.tone(f, (0.012 + Math.random() * 0.028) * vol, 0.003, 0.07, { to: f * 1.75, glide: 0.06, delay, pan, bus: this.nodes.amb }); }
+      t += 0.025 + Math.random() * 0.11;
+    }
+    this.scheduled = t;
+  },
+  plip(strength = 1) {
+    const f = 500 + Math.random() * 420;
+    this.tone(f, 0.07 * strength * this.rainVol, 0.003, 0.11, { to: f * 1.9, glide: 0.08, pan: -0.35, bus: this.nodes && this.nodes.amb });
+  },
+  knock() {
+    if (!this.ready) return;
+    this.tone(176 + Math.random() * 26, 0.075 * this.rainVol, 0.002, 0.12, { to: 112, pan: -0.5, bus: this.nodes.amb });
+    this.burst(720, 1.4, 0.035 * this.rainVol, 0.04, { bus: this.nodes.amb });
+  },
+  chime(strength = 1) {
+    const f = 2050 * (1 + (Math.random() - 0.5) * 0.035), a = 0.085 * clamp(strength, 0.15, 1) * (0.4 + this.rainVol);
+    [[1, 1, 2.6], [1.0038, 0.55, 2.2], [2.41, 0.42, 1.5], [3.89, 0.22, 0.85], [5.43, 0.1, 0.45]].forEach(([r, k, d]) => this.tone(f * r, a * k, 0.002, d, { pan: 0.28 }));
+    this.burst(7600, 5, a * 0.5, 0.02);
+  },
+  melody(notes, gap = 0.11, amp = 0.09) {
+    notes.forEach((f, i) => {
+      this.tone(f, amp, 0.012, 1.5, { delay: i * gap });
+      this.tone(f * 2.001, amp * 0.22, 0.008, 0.7, { delay: i * gap });
+    });
+  },
+  ignite() {
+    this.burst(220, 0.7, 0.2, 1.3, { type: 'lowpass', attack: 0.3, sweep: 1500 });
+    [196, 293.66, 392, 493.88].forEach((f, i) => this.tone(f, 0.055, 0.5, 3.2, { delay: i * 0.07 }));
+  },
+  finale() { [261.63, 329.63, 392, 523.25, 659.25].forEach((f, i) => this.tone(f, 0.04, 1.4, 4.6, { delay: i * 0.22, type: i < 3 ? 'triangle' : 'sine' })); },
+  mew() {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = this.gain(0, this.nodes.fx);
+    const f = this.filter('bandpass', 1150, 2.4, g);
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(560, t); o.frequency.linearRampToValueAtTime(830, t + 0.14); o.frequency.exponentialRampToValueAtTime(500, t + 0.52);
+    f.frequency.setValueAtTime(1700, t); f.frequency.exponentialRampToValueAtTime(850, t + 0.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.14, t + 0.07); g.gain.setTargetAtTime(0, t + 0.34, 0.07);
+    o.connect(f); o.start(t); o.stop(t + 0.8);
+  },
+  purr(dur = 2.4) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime + 0.55, s = c.createBufferSource(), env = this.gain(0, this.nodes.fx), am = this.gain(0.5, env);
+    const f = this.filter('lowpass', 210, 0.8, am), l = c.createOscillator(), amt = this.gain(0.5);
+    s.buffer = this.nodes.buffers.brown; s.loop = true; s.connect(f);
+    l.frequency.value = 25; l.connect(amt); amt.connect(am.gain);
+    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(0.5, t + 0.4); env.gain.setTargetAtTime(0, t + dur - 0.6, 0.2);
+    s.start(t); l.start(t); s.stop(t + dur + 0.4); l.stop(t + dur + 0.4);
+  },
+  level() {   // 檢測輸出音量（調校面板與測試用）
+    if (!this.nodes) return 0;
+    const a = this.nodes.analyser, d = new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(d);
+    return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length);
+  },
+};
+
+/* ---------- 震動（只當點綴，沒有也能玩） ---------- */
+const Haptics = {
+  supported: typeof navigator.vibrate === 'function', last: 0, count: 0,
+  buzz(ms, force) {
+    if (!this.supported || !(ms > 0)) return;
+    const now = performance.now();
+    if (!force && now - this.last < 40) return;
+    this.last = force ? now + ms : now; this.count++;   // 較長的震動不要被下一下顆粒打斷
+    try { navigator.vibrate(ms); } catch (e) { /* 部分瀏覽器會擋 */ }
+  },
+  pattern(list) {
+    if (!this.supported) return;
+    this.last = performance.now(); this.count++;
+    try { navigator.vibrate(list); } catch (e) { /* 同上 */ }
+  },
+};
+
+/* ---------- 世界：甦醒、因果連鎖、擺動、雨與水滴 ---------- */
+TARGETS.furin = { part: 'furin', sil: FURIN_SIL, box: [540, 828, 52, 118], step: 9, name: '風鈴', follow: 'eaves' };
+TARGETS.house = { part: 'bg', sil: rectPath(300, 830, 520, 280), box: [300, 830, 520, 280], step: 24, name: '茶屋', follow: 'lantern', soft: true };
+
+const AWAKE_IDS = ['cloud', 'eaves', 'wheel', 'lantern', 'cat'];
+const LINK_DELAY = { rain: 0.9, flow: 1.5, spin: 1.3, light: 2.7 };
+const LINK_RATE = { rain: 0.42, flow: 0.7, spin: 0.5, light: 0.55 };
+const WAIT_HINT = {
+  eaves: ['屋簷醒了，在等一場雨', w => !w.awake.cloud],
+  wheel: ['水車醒了，在等水流過來', w => !(w.awake.cloud && w.awake.eaves)],
+  lantern: ['燈籠掛好了，等水車帶它點亮', w => !(w.awake.cloud && w.awake.eaves && w.awake.wheel)],
+};
+const DRIP_POINTS = [1, 3, 4, 6, 8, 10, 11, 13, 15].map(i => { const c = tileCol(i); return [c.b, c.yb + 12]; });
+const inPool = (x, y) => y > WATERLINE + 6 && y < 1346 && !(x > 372 && x < 840 && y < 1216);
+
+const World = {
+  hooks: {}, calm: false,
+  reset() {
+    this.gen = (this.gen || 0) + 1;
+    this.awake = { cloud: false, eaves: false, wheel: false, lantern: false, cat: false };
+    this.since = {}; this.blooms = []; this.t = 0;
+    this.link = { rain: 0, flow: 0, spin: 0, light: 0 };
+    this.on = { rain: false, flow: false, spin: false, light: false };
+    this.amt = { rain: 0, flow: 0, spin: 0, light: 0 };
+    this.wheelA = 0; this.wheelV = 0; this.paddle = 0; this.rock = 0;
+    this.swing = { lantern: { a: 0, v: 0, w: TAU / 1.9, k: 0.30 }, furin: { a: 0, v: 0, w: TAU / 1.25, k: 0.42 } };
+    this.tilt = this.tilt || { x: 0, y: 0 };
+    this.drops = []; this.splashes = []; this.ripples = []; this.falls = []; this.spray = [];
+    this.dripCharge = DRIP_POINTS.map((_, i) => (i * 0.37) % 1);
+    this.spawn = 0; this.bead = -1; this.blink = 0; this.nextBlink = 2.5;
+    this.lastChime = -9; this.nextWind = 5; this.lastPlip = -9;
+    this.finished = false; this.finishT = -1; this.finishShown = false;
+    if (typeof Engine !== 'undefined') Engine.parts.forEach(p => Object.assign(p.xf, { rot: 0, tx: 0, ty: 0, sc: 1 }));
+    Sound.setRain(0); Sound.setWheel(0);
+  },
+
+  /* opt.restore：讀檔時直接成為已甦醒狀態（遮罩由重播處理） */
+  awaken(id, opt = {}) {
+    if (this.awake[id]) return;
+    this.awake[id] = true;
+    this.since[id] = opt.restore ? -99 : this.t;
+    const part = TARGETS[id].part;
+    if (part !== 'bg') Object.assign(Engine.byId[part].xf, PIVOT[part]);
+    if (id === 'eaves') Object.assign(Engine.byId.furin.xf, PIVOT.furin);
+    if (opt.restore) return;
+    const ids = id === 'eaves' ? ['eaves', 'furin'] : [id];
+    ids.forEach(k => {
+      const mix = Tracker.mix(k) || Tracker.mix(id) || [1, 0, 0];
+      const o = Tracker.targets[k].last ? Tracker.targets[k].last.map(Math.round) : null;
+      Strokes.flush();
+      Strokes.log.push({ f: k, mix, o });
+      const bloom = makeBloom(k, mix, o);
+      if (opt.instant) bloom.step(99); else this.blooms.push(bloom);
+    });
+    if (this.hooks.awaken) this.hooks.awaken(id);
+    const hint = WAIT_HINT[id];
+    const gen = this.gen;
+    if (hint && hint[1](this) && this.hooks.hint) setTimeout(() => { if (gen === this.gen && hint[1](this)) this.hooks.hint(hint[0]); }, 1400);
+  },
+
+  /* 燈籠亮起，暖光把還沒拓到的茶屋照出來（用玩家主要使用的媒材） */
+  revealHouse(instant) {
+    if (Strokes.log.some(e => e.f === 'house')) return;
+    const use = [0, 0, 0];
+    MAIN_IDS.forEach(id => Tracker.targets[id].use.forEach((v, i) => (use[i] += v)));
+    const sum = use[0] + use[1] + use[2];
+    const mix = sum ? use.map(v => Math.round(v / sum * 100) / 100) : [1, 0, 0];
+    const o = [LANTERN.cx, LANTERN.cy];
+    Strokes.flush();
+    Strokes.log.push({ f: 'house', mix, o });
+    const bloom = makeBloom('house', mix, o);
+    if (instant) bloom.step(99); else { bloom.dur = 3.8; this.blooms.push(bloom); }
+  },
+
+  check(threshold) {
+    for (const id of AWAKE_IDS) {
+      const need = id === 'cat' ? Math.min(0.58, threshold) : threshold;
+      if (!this.awake[id] && Tracker.ratio(id) >= need - 1e-6) this.awaken(id);
+    }
+  },
+
+  /* 讀檔後直接進入穩定狀態 */
+  settle() {
+    const A = this.awake;
+    const cond = { rain: A.cloud, flow: A.cloud && A.eaves, spin: A.cloud && A.eaves && A.wheel, light: A.cloud && A.eaves && A.wheel && A.lantern };
+    for (const k in cond) if (cond[k]) { this.link[k] = 99; this.on[k] = true; this.amt[k] = 1; }
+    if (cond.spin) this.wheelV = 0.62;
+    if (cond.light) { this.revealHouse(true); this.finished = true; this.finishShown = true; }
+    Sound.setRain(this.amt.rain); Sound.setWheel(this.amt.spin);
+  },
+
+  get busy() { return this.blooms.length > 0 || AWAKE_IDS.some(id => this.awake[id]) || this.falls.length > 0; },
+
+  update(dt) {
+    this.t += dt;
+    const t = this.t, A = this.awake, E = Engine.byId;
+    this.blooms = this.blooms.filter(b => !b.step(dt));
+
+    // 因果鏈：上游在動、自己也醒了，才接得起來
+    const cond = { rain: A.cloud, flow: this.on.rain && A.eaves, spin: this.on.flow && A.wheel, light: this.on.spin && A.lantern };
+    for (const k in cond) {
+      this.link[k] = cond[k] ? this.link[k] + dt : 0;
+      const was = this.on[k];
+      this.on[k] = this.link[k] >= LINK_DELAY[k];
+      if (!was && this.on[k]) {
+        if (k === 'light') this.revealHouse(false);
+        if (this.hooks.link) this.hooks.link(k);
+      }
+      const goal = this.on[k] ? 1 : 0;
+      this.amt[k] += clamp(goal - this.amt[k], -dt * 2, dt * LINK_RATE[k]);
+    }
+    this.bead = cond.light && this.link.light > 0.8 && !this.on.light ? (this.link.light - 0.8) / (LINK_DELAY.light - 0.8) : -1;
+    if (!this.finished && this.on.light) { this.finished = true; this.finishT = t; }
+    if (this.finished && !this.finishShown && t - this.finishT > 4.2) { this.finishShown = true; if (this.hooks.finish) this.hooks.finish(); }
+    Sound.setRain(this.amt.rain); Sound.setWheel(this.amt.spin);
+
+    this.updateMotion(dt);
+    this.updateRain(dt);
+
+    const pop = id => { const s = t - (this.since[id] ?? -99); return s >= 0 && s < 0.7 ? 1 + 0.04 * Math.sin(Math.PI * s / 0.7) : 1; };
+    const ease = id => smooth(0, 3, t - (this.since[id] ?? t));
+    if (A.cloud) { E.cloud.xf.tx = Math.sin(t * 0.23) * 9 * ease('cloud'); E.cloud.xf.ty = Math.sin(t * 0.52) * 4 * ease('cloud'); E.cloud.xf.sc = pop('cloud'); }
+    if (A.wheel) { E.wheel.xf.rot = this.wheelA + this.rock; E.wheel.xf.sc = pop('wheel'); }
+    if (A.lantern) { E.lantern.xf.rot = this.swing.lantern.a; E.lantern.xf.sc = pop('lantern'); }
+    if (A.eaves) E.furin.xf.rot = this.swing.furin.a;
+    if (A.cat) E.cat.xf.sc = pop('cat') * (1 + Math.sin(t * 1.9) * 0.012);
+  },
+
+  updateMotion(dt) {
+    const t = this.t, A = this.awake;
+    this.wheelV += (this.amt.spin * 0.62 - this.wheelV) * Math.min(1, dt * 1.3);
+    this.wheelA = (this.wheelA + this.wheelV * dt) % (TAU * 16);
+    const waiting = A.wheel && !this.on.spin;
+    this.rock = waiting ? Math.sin(t * 5.2) * 0.03 * Math.pow(Math.max(0, Math.sin(t * 1.15)), 6) : this.rock * 0.9;
+    const pad = Math.floor(this.wheelA / (TAU / 8));
+    if (pad !== this.paddle) {
+      this.paddle = pad;
+      if (this.wheelV > 0.2) {
+        Sound.knock();
+        for (let i = 0; i < 6; i++) this.spray.push({ x: 278 + Math.random() * 20, y: WATERLINE - 2, vx: 20 + Math.random() * 90, vy: -60 - Math.random() * 130, t: 0 });
+      }
+    }
+    if (this.wheelV > 0.2 && Math.random() < dt * 14 * this.amt.flow) this.spray.push({ x: 208, y: 858, vx: (Math.random() - 0.35) * 110, vy: -20 - Math.random() * 70, t: 0 });
+
+    // 燈籠與風鈴的單擺
+    const wind = this.amt.rain * (Math.sin(t * 0.7) * 0.5 + Math.sin(t * 1.93 + 2) * 0.35);
+    for (const id of ['lantern', 'furin']) {
+      const s = this.swing[id], live = id === 'lantern' ? A.lantern : A.eaves;
+      if (!live) { s.a = 0; s.v = 0; continue; }
+      const goal = clamp(-this.tilt.x * s.k, -0.42, 0.42);
+      const acc = -s.w * s.w * (s.a - goal) - 0.85 * s.v + wind * (id === 'furin' ? 0.62 : 0.26) + (this.calm ? 0 : Math.sin(t * 1.3 + s.w) * 0.05);
+      s.v += acc * dt; s.a = clamp(s.a + s.v * dt, -0.5, 0.5);
+    }
+    const speed = Math.max(Math.abs(this.swing.furin.v), A.lantern ? Math.abs(this.swing.lantern.v) : 0);
+    if (A.eaves && speed > 0.52 && t - this.lastChime > 0.62) { this.lastChime = t; Sound.chime(clamp(speed / 1.6, 0.25, 1)); }
+    if (A.eaves && this.amt.rain > 0.4) {
+      this.nextWind -= dt;
+      if (this.nextWind <= 0) { this.nextWind = 7 + Math.random() * 9; this.swing.furin.v += (Math.random() < 0.5 ? -1 : 1) * 0.9; Sound.chime(0.45); this.lastChime = t; }
+    }
+    if (A.cat) {
+      this.nextBlink -= dt;
+      if (this.nextBlink <= 0) { this.blink = 0.19; this.nextBlink = 2.2 + Math.random() * 3.8; }
+      this.blink = Math.max(0, this.blink - dt);
+    }
+  },
+
+  poke(id, dir) {   // 點一下燈籠或風鈴
+    const s = this.swing[id];
+    if (s && (id === 'lantern' ? this.awake.lantern : this.awake.eaves)) { s.v += dir * (id === 'furin' ? 1.9 : 1.2); Sound.chime(0.7); this.lastChime = this.t; return true; }
+    return false;
+  },
+
+  updateRain(dt) {
+    const rain = this.amt.rain, tilt = this.tilt.x, vx = -66 + tilt * 150;
+    this.spawn += dt * rain * (this.calm ? 55 : 150);
+    const spread = smooth(0, 9, this.link.rain);
+    while (this.spawn >= 1) {
+      this.spawn -= 1;
+      const x = lerp(210 + Math.random() * 470, 20 + Math.random() * 900, spread * (Math.random() < 0.8 ? 1 : 0.2));
+      const vy = 640 + Math.random() * 260;
+      let stop = 1130 + Math.random() * 290, kind = 'ground';
+      if (x > 262 && x < 836 && Math.random() < 0.82) {
+        const top = x < 368 ? lerp(772, 604, (x - 262) / 106) : x > 722 ? lerp(604, 772, (x - 722) / 114) : 586;
+        stop = lerp(top, eaveY(x) - 14, Math.pow(Math.random(), 1.7)); kind = 'roof';
+      }
+      this.drops.push({ x, y: 350 + Math.random() * 40, vx, vy, len: 18 + Math.random() * 24, stop, kind });
+    }
+    let n = 0;
+    for (const d of this.drops) {
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      if (d.y < d.stop) { this.drops[n++] = d; continue; }
+      if (d.kind === 'ground' && inPool(d.x, d.stop)) { if (Math.random() < 0.5) this.ripples.push({ x: d.x, y: d.stop, t: 0, r: 15 + Math.random() * 14 }); }
+      else if (Math.random() < 0.6) this.splashes.push({ x: d.x, y: d.stop, t: 0 });
+    }
+    this.drops.length = n;
+
+    // 屋簷滴水
+    if (this.amt.flow > 0.05) DRIP_POINTS.forEach((p, i) => {
+      this.dripCharge[i] += dt * this.amt.flow * (0.62 + ((i * 7) % 5) * 0.14);
+      if (this.dripCharge[i] >= 1) {
+        this.dripCharge[i] = Math.random() * 0.15;
+        const onPorch = p[0] > 292 && p[0] < 816;
+        this.falls.push({ x: p[0], y: p[1] + 4, v: 20, stop: onPorch ? 1089 : 1140 + Math.random() * 40 });
+      }
+    });
+    let m = 0;
+    for (const f of this.falls) {
+      f.v += 1500 * dt; f.y += f.v * dt;
+      if (f.y < f.stop) { this.falls[m++] = f; continue; }
+      this.splashes.push({ x: f.x, y: f.stop, t: 0, big: true });
+      if (inPool(f.x, f.stop)) this.ripples.push({ x: f.x, y: f.stop, t: 0, r: 24 });
+      if (this.t - this.lastPlip > 0.42 && Math.random() < 0.5) { this.lastPlip = this.t; Sound.plip(0.8); }
+    }
+    this.falls.length = m;
+    const age = (list, life) => { let k = 0; for (const o of list) { o.t += dt; if (o.t < life) list[k++] = o; } list.length = k; };
+    age(this.splashes, 0.24); age(this.ripples, 0.95);
+    for (const s of this.spray) { s.vy += 620 * dt; s.x += s.vx * dt; s.y += s.vy * dt; }
+    age(this.spray, 0.55);
+  },
+};
+const PIVOT = {
+  cloud: { px: 450, py: 290 }, wheel: { px: WHEEL.x, py: WHEEL.y }, furin: { px: FURIN.px, py: FURIN.py },
+  lantern: { px: LANTERN.px, py: LANTERN.py }, cat: { px: 505, py: 1193 },
+};
+
+/* ---------- 特效（全部在設計座標繪製） ---------- */
+const CORD_LEN = CORD.reduce((acc, p, i) => (i ? acc.concat(acc[i - 1] + Math.hypot(p[0] - CORD[i - 1][0], p[1] - CORD[i - 1][1])) : [0]), []);
+function cordPoint(u) {
+  const d = clamp(u, 0, 1) * CORD_LEN[CORD_LEN.length - 1];
+  let i = 1;
+  while (i < CORD.length - 1 && CORD_LEN[i] < d) i++;
+  const k = (d - CORD_LEN[i - 1]) / (CORD_LEN[i] - CORD_LEN[i - 1] || 1);
+  return [lerp(CORD[i - 1][0], CORD[i][0], k), lerp(CORD[i - 1][1], CORD[i][1], k)];
+}
+function strokePts(g, pts) { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); }
+function xfPoint(f, x, y) {
+  const c = Math.cos(f.rot), s = Math.sin(f.rot), dx = (x - f.px) * f.sc, dy = (y - f.py) * f.sc;
+  return [f.px + f.tx + dx * c - dy * s, f.py + f.ty + dx * s + dy * c];
+}
+
+function invXfPoint(f, x, y) {
+  const c = Math.cos(f.rot), s = Math.sin(f.rot), dx = x - f.px - f.tx, dy = y - f.py - f.ty;
+  return [f.px + (dx * c + dy * s) / f.sc, f.py + (dy * c - dx * s) / f.sc];
+}
+
+const Ghosts = {
+  list: [],
+  add(x, y) { this.list.push({ x, y, t: 0 }); if (this.list.length > 90) this.list.shift(); },
+  update(dt) { let k = 0; for (const o of this.list) { o.t += dt; if (o.t < 1.25) this.list[k++] = o; } this.list.length = k; },
+  draw(g) {   // 像側光掃過紙面凸起
+    for (const o of this.list) {
+      const a = Math.pow(1 - o.t / 1.25, 1.5);
+      glowDot(g, o.x + 3, o.y + 3, 12, '96,70,40', 0.34 * a);
+      glowDot(g, o.x - 2, o.y - 2, 11, '255,253,240', 0.92 * a);
+    }
+  },
+};
+
+const FX = {
+  back(g) {
+    const W = World, t = W.t, light = W.amt.light;
+    if (light > 0.001) {
+      g.save();
+      g.globalCompositeOperation = 'multiply';
+      g.fillStyle = `rgba(255,172,78,${0.68 * light})`;
+      WINDOWS_LIT.forEach(r => g.fillRect(...r));
+      g.fill(ellipsePath(RWIN.x, RWIN.y, RWIN.r - 3, RWIN.r - 3));
+      g.globalCompositeOperation = 'screen';
+      WINDOWS_LIT.forEach(([x, y, w, h]) => glowDot(g, x + w / 2, y + h * 0.58, Math.max(w, h) * 0.78, '255,164,64', 0.4 * light));
+      glowDot(g, RWIN.x, RWIN.y + 6, 78, '255,170,74', 0.42 * light);
+      glowDot(g, 651, 1018, 78, '255,150,60', 0.5 * light);
+      g.save(); g.translate(600, 1096); g.scale(5, 0.5); glowDot(g, 0, 0, 52, '255,170,80', 0.45 * light); g.restore();
+      // 水面倒影
+      g.lineCap = 'round';
+      for (const [cx, n, w] of [[748, 15, 62], [516, 10, 70], [650, 8, 36]]) for (let i = 0; i < n; i++) {
+        const y = 1216 + i * 8.4 + Math.sin(i * 7) * 3, wob = Math.sin(t * 1.9 + i * 1.7 + cx) * (4 + i * 0.8);
+        const half = w * (0.5 - i / n * 0.28) * (0.65 + 0.35 * Math.sin(t * 2.6 + i * 2.3));
+        g.strokeStyle = `rgba(255,172,84,${light * 0.58 * (1 - i / n)})`; g.lineWidth = 3.2;
+        strokePts(g, [[cx + wob - half, y], [cx + wob + half, y + 1]]);
+      }
+      g.restore();
+    }
+    const flow = W.amt.flow;
+    if (flow > 0.001) {
+      g.save();
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      g.setLineDash([13, 17]);
+      g.lineDashOffset = -t * 70;
+      g.strokeStyle = `rgba(214,236,255,${0.55 * flow})`; g.lineWidth = 3;
+      strokePts(g, eaveEdge().map(p => [p[0], p[1] - 2]));
+      g.lineDashOffset = -t * 105;
+      g.strokeStyle = `rgba(222,244,250,${0.95 * flow})`; g.lineWidth = 4;
+      strokePts(g, GUTTER.map(p => [p[0] - 1, p[1] - 2]));
+      g.restore();
+    }
+    // 滑輪
+    if (W.awake.wheel && W.wheelV > 0.02) {
+      g.save(); g.translate(PULLEY.x, PULLEY.y); g.rotate(W.wheelA * 3.4);
+      g.strokeStyle = `rgba(236,204,150,${W.amt.spin})`; g.lineWidth = 2.4;
+      for (let i = 0; i < 3; i++) { g.rotate(TAU / 3); strokePts(g, [[0, 0], [11, 0]]); }
+      g.restore();
+    }
+  },
+
+  /* 畫在水車前面：落水、水花、水面泡沫 */
+  water(g) {
+    const W = World, t = W.t, flow = W.amt.flow, spin = smooth(0, 0.5, W.wheelV);
+    g.save(); g.lineCap = 'round';
+    if (flow > 0.02) {
+      for (let k = 0; k < 3; k++) {
+        const pts = [];
+        for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push([215 - u * 10 + k * 3.6 - 3 + Math.sin(t * 15 + i * 1.4 + k * 2) * 1.7 * u, 846 + u * u * 26 + u * 4]); }
+        g.strokeStyle = `rgba(${k === 1 ? '240,252,255' : '168,214,232'},${flow * 0.85})`; g.lineWidth = k === 1 ? 2.2 : 3.4;
+        strokePts(g, pts);
+      }
+    }
+    if (W.awake.wheel) {
+      for (let i = 0; i < 15; i++) {
+        const side = i % 2 ? 1 : -1, phase = (t * (0.5 + spin) + i * 0.137) % 1;
+        const x = WHEEL.x + side * (36 + phase * 100 + (i % 3) * 9), y = WATERLINE + 2 + Math.sin(i * 5.3) * 6;
+        g.strokeStyle = `rgba(226,244,246,${(1 - phase) * (0.12 + 0.62 * spin)})`; g.lineWidth = 2.6;
+        g.beginPath(); g.ellipse(x, y, 6 + phase * 15, 2 + phase * 3.5, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
+      }
+    }
+    g.fillStyle = 'rgba(220,240,250,0.86)';
+    for (const s of W.spray) { g.beginPath(); g.arc(s.x, s.y, 2.3 * (1 - s.t / 0.7), 0, TAU); g.fill(); }
+    g.restore();
+
+    if (W.bead >= 0) {
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 12; i++) { const [x, y] = cordPoint(smooth(0, 1, W.bead) - i * 0.018); glowDot(g, x, y, 15 - i, '255,186,82', 0.5 * (1 - i / 12)); }
+      const [x, y] = cordPoint(smooth(0, 1, W.bead));
+      glowDot(g, x, y, 30, '255,196,96', 0.75); glowDot(g, x, y, 8, '255,250,226', 1);
+      g.restore();
+    }
+  },
+
+  catLids(g) {
+    if (!(World.awake.cat && World.blink > 0)) return;
+    const f = Engine.byId.cat.xf;
+    CAT_EYES.forEach(([ex, ey]) => {
+      const [x, y] = xfPoint(f, ex, ey);
+      g.fillStyle = '#eaddc2'; g.fill(ellipsePath(x, y, 6.8, 7.2));
+      g.strokeStyle = INK; g.lineWidth = 2; g.lineCap = 'round';
+      g.beginPath(); g.arc(x, y - 2.5, 5.4, 0.35, Math.PI - 0.35); g.stroke();
+    });
+  },
+
+  glints(g) {
+    const list = Engine.glints;
+    if (!list.length) return;
+    const W = World, shift = W.tilt.x * 3.4 + W.tilt.y * 2.3 + W.t * 0.75;
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const s of list) {
+      const I = Math.pow(Math.max(0, Math.cos(s.ph - shift + s.x * 0.006 + s.y * 0.004)), 16);
+      if (I < 0.07) continue;
+      const [x, y] = xfPoint(Engine.byId[s.part].xf, s.x, s.y), r = s.s * (0.55 + 0.75 * I);
+      g.fillStyle = `rgba(255,214,112,${0.9 * I})`;
+      g.beginPath();
+      g.moveTo(x, y - r * 1.7); g.quadraticCurveTo(x, y, x + r * 1.7, y); g.quadraticCurveTo(x, y, x, y + r * 1.7);
+      g.quadraticCurveTo(x, y, x - r * 1.7, y); g.quadraticCurveTo(x, y, x, y - r * 1.7);
+      g.fill();
+      g.fillStyle = `rgba(255,250,224,${I})`; g.fillRect(x - r * 0.24, y - r * 0.24, r * 0.48, r * 0.48);
+    }
+    g.restore();
+  },
+
+  weather(g) {
+    const W = World;
+    g.save(); g.lineCap = 'round';
+    if (W.drops.length) {
+      const trace = off => { g.beginPath(); for (const d of W.drops) { const k = d.len / d.vy; g.moveTo(d.x + off, d.y); g.lineTo(d.x - d.vx * k + off, d.y - d.len); } g.stroke(); };
+      g.strokeStyle = 'rgba(52,70,112,0.30)'; g.lineWidth = 2.1; trace(0);
+      g.strokeStyle = 'rgba(206,222,255,0.50)'; g.lineWidth = 1.25; trace(1.5);
+    }
+    for (const s of W.splashes) {
+      const u = s.t / 0.24, r = (s.big ? 5 : 3) + u * (s.big ? 13 : 8);
+      g.strokeStyle = `rgba(214,232,255,${0.85 * (1 - u)})`; g.lineWidth = 1.7;
+      g.beginPath(); g.arc(s.x - r, s.y, r * 0.8, Math.PI * 1.45, Math.PI * 1.92); g.stroke();
+      g.beginPath(); g.arc(s.x + r, s.y, r * 0.8, Math.PI * 1.08, Math.PI * 1.55); g.stroke();
+    }
+    for (const o of W.ripples) {
+      const u = o.t / 0.95, rx = 3 + o.r * Math.sqrt(u);
+      g.strokeStyle = `rgba(218,242,246,${0.66 * (1 - u)})`; g.lineWidth = 1.6;
+      g.beginPath(); g.ellipse(o.x, o.y, rx, rx * 0.32, 0, 0, TAU); g.stroke();
+    }
+    for (const f of W.falls) {
+      g.strokeStyle = 'rgba(70,104,150,0.5)'; g.lineWidth = 4.4; strokePts(g, [[f.x, f.y - Math.min(18, f.v * 0.035)], [f.x, f.y]]);
+      g.strokeStyle = 'rgba(224,242,255,0.95)'; g.lineWidth = 2.4; strokePts(g, [[f.x, f.y - Math.min(16, f.v * 0.03)], [f.x, f.y]]);
+    }
+    g.restore();
+  },
+
+  /* 燈籠暖光與入夜的暗角。full：整個畫面在設計座標中的範圍 */
+  glow(g, full) {
+    const light = World.amt.light;
+    if (light < 0.001) return;
+    const t = World.t, breath = 0.9 + 0.08 * Math.sin(t * 1.65) + 0.035 * Math.sin(t * 7.1) * Math.sin(t * 2.9);
+    const [x, y] = xfPoint(Engine.byId.lantern.xf, LANTERN.cx, LANTERN.cy);
+    g.save();
+    // 夜色用一般透明疊色：全螢幕的 multiply 在不少手機上很吃力
+    g.fillStyle = radial(g, x, y, 230, 1180, [[0, 'rgba(48,44,88,0)'], [0.45, `rgba(48,44,88,${0.1 * light})`], [1, `rgba(32,28,66,${0.3 * light})`]]);
+    g.fillRect(...full);
+    g.globalCompositeOperation = 'screen';
+    g.fillStyle = radial(g, x, y, 0, 270, [[0, `rgba(255,164,70,${0.55 * light * breath})`], [0.3, `rgba(255,138,52,${0.27 * light * breath})`], [1, 'rgba(255,120,40,0)']]);
+    g.fillRect(x - 270, y - 270, 540, 540);
+    g.save(); g.translate(x, y); g.rotate(World.swing.lantern.a); g.scale(1, 1.24);
+    glowDot(g, 0, -2, 58, '255,206,116', 0.5 * light * breath);
+    g.restore();
+    g.restore();
+    // 光暈之後再描一次字，亮起來也讀得到
+    const f = Engine.byId.lantern.xf;
+    g.save();
+    g.translate(f.px + f.tx, f.py + f.ty); g.rotate(f.rot); g.scale(f.sc, f.sc); g.translate(-f.px, -f.py);
+    g.fillStyle = `rgba(70,22,6,${0.7 * light})`; g.font = LANTERN_FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('聽', LANTERN.cx, 891); g.fillText('雨', LANTERN.cx, 928);
+    g.restore();
+  },
+};
+
+/* ---------- 畫面合成與版面 ---------- */
+const WINDOW_VIEW = { x: 26, y: 92, w: 848, h: 1352 };
+const View = {
+  mode: 'paint', cssW: 0, cssH: 0, dpr: 1, scale: 1, ox: 0, oy: 0, win: null, emboss: 0.28, cursor: null, beacon: null,
+  init(canvas) {
+    this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
+    this.paper = makeCanvas(2, 2); this.back = makeCanvas(2, 2); this.backKey = '';
+  },
+  resize() {
+    const w = Math.max(240, window.innerWidth), h = Math.max(320, window.innerHeight), dpr = Math.min(window.devicePixelRatio || 1, 2.25);
+    if (w === this.cssW && h === this.cssH && dpr === this.dpr) return false;
+    this.cssW = w; this.cssH = h; this.dpr = dpr;
+    this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
+    this.paper.width = this.canvas.width; this.paper.height = this.canvas.height;
+    paintPaper(this.paper, dpr, 5);
+    this.layout();
+    return true;
+  },
+  fitScale(w, h) { return Math.min(w / DW, Math.max(200, h - 150) / DH); },
+  layout() {
+    const w = this.cssW, h = this.cssH;
+    if (this.mode === 'window') {
+      const V = WINDOW_VIEW, s = Math.min((w - 36) / V.w, (h - 150) / V.h);
+      const ww = V.w * s, wh = V.h * s;
+      this.win = { x: (w - ww) / 2, y: Math.max(24, (h - wh) / 2 - 24), w: ww, h: wh };
+      this.scale = s; this.ox = this.win.x - V.x * s; this.oy = this.win.y - V.y * s;
+    } else {
+      const top = 58, bottom = 84, avail = Math.max(200, h - top - bottom);
+      this.scale = this.fitScale(w, h - top - bottom + 150);
+      this.ox = (w - DW * this.scale) / 2; this.oy = top + (avail - DH * this.scale) / 2;
+    }
+  },
+  setMode(m) { this.mode = m; this.layout(); },
+  toDesign(x, y) { return [(x - this.ox) / this.scale, (y - this.oy) / this.scale]; },
+
+  drawPart(g, p) {
+    const f = p.xf, S = Engine.S;
+    g.save();
+    if (f.rot || f.tx || f.ty || f.sc !== 1) { g.translate(f.px + f.tx, f.py + f.ty); g.rotate(f.rot); g.scale(f.sc, f.sc); g.translate(-f.px, -f.py); }
+    g.drawImage(p.comp, p.x, p.y, p.pw / S, p.ph / S);
+    g.restore();
+  },
+
+  /* 靜止底層：蠟痕、浮雕、背景圖 */
+  drawGround(g, emboss) {
+    g.drawImage(Engine.wax, WAX.x, WAX.y, WAX.w, WAX.h);
+    if (emboss > 0.005) {
+      const sx = 1.5 + Math.round(World.tilt.x * 8) / 8 * 2.2, sy = 1.4 + Math.round(World.tilt.y * 8) / 8 * 1.8;
+      g.globalAlpha = emboss * 0.5; g.drawImage(Engine.emboss.dark, sx, sy, DW, DH);
+      g.globalAlpha = emboss; g.drawImage(Engine.emboss.light, -sx * 0.8, -sy * 0.8, DW, DH);
+      g.globalAlpha = 1;
+    }
+    this.drawPart(g, Engine.byId.bg);
+  },
+
+  /* 底層快取：平常原封不動，拓到哪裡只重畫那一小塊 */
+  updateGround(emboss) {
+    const c = this.canvas, d = this.dpr, win = this.mode === 'window';
+    const key = [this.mode, this.scale.toFixed(5), this.ox.toFixed(2), this.oy.toFixed(2), c.width, c.height,
+      Math.round(emboss * 100), Math.round(World.tilt.x * 8), Math.round(World.tilt.y * 8)].join();
+    const full = key !== this.backKey || Engine.fresh;
+    if (!full && !Engine.damage) return;
+    if (this.back.width !== c.width || this.back.height !== c.height) { this.back.width = c.width; this.back.height = c.height; }
+    const g = this.back.getContext('2d', { alpha: false });
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (!full) {
+      const [x0, y0, x1, y1] = Engine.damage, k = d * this.scale;
+      const px = Math.floor(this.ox * d + x0 * k) - 2, py = Math.floor(this.oy * d + y0 * k) - 2;
+      g.beginPath(); g.rect(px, py, Math.ceil((x1 - x0) * k) + 5, Math.ceil((y1 - y0) * k) + 5); g.clip();
+    }
+    if (win) {
+      const W = this.win;
+      g.fillStyle = '#17120f'; g.fillRect(0, 0, c.width, c.height);
+      g.beginPath(); g.rect(W.x * d, W.y * d, W.w * d, W.h * d); g.clip();
+    }
+    g.drawImage(this.paper, 0, 0);
+    g.setTransform(d * this.scale, 0, 0, d * this.scale, this.ox * d, this.oy * d);
+    this.drawGround(g, emboss);
+    g.restore();
+    this.backKey = key; Engine.fresh = false; Engine.damage = null;
+  },
+
+  drawScene(g, opt = {}) { this.drawGround(g, opt.emboss || 0); this.drawLive(g, opt); },
+
+  /* 會動的部分 */
+  drawLive(g, opt = {}) {
+    const E = Engine.byId;
+    FX.back(g);
+    g.save(); g.beginPath(); g.rect(0, 0, DW, WATERLINE + 5); g.clip(); this.drawPart(g, E.wheel); g.restore();
+    g.save(); g.beginPath(); g.rect(0, WATERLINE + 5, DW, 60); g.clip(); g.globalAlpha = 0.26; this.drawPart(g, E.wheel); g.restore();
+    FX.water(g);
+    for (const id of ['cloud', 'furin', 'lantern', 'cat']) this.drawPart(g, E[id]);
+    FX.catLids(g);
+    FX.glints(g);
+    FX.weather(g);
+    if (opt.reveal) { g.globalAlpha = 0.5; Engine.parts.forEach(p => g.drawImage(p.art.line, p.x, p.y, p.pw / Engine.S, p.ph / Engine.S)); g.globalAlpha = 1; }
+    Ghosts.draw(g);
+    FX.glow(g, opt.full || [0, 0, DW, DH]);
+  },
+
+  /* 點印章時，讓那樣東西的輪廓在紙上浮一下 */
+  drawBeacon(g) {
+    const b = this.beacon;
+    if (!b) return;
+    const a = Math.sin(Math.PI * clamp(b.t / 2.2, 0, 1));
+    g.save(); g.lineJoin = 'round';
+    g.strokeStyle = `rgba(255,252,236,${0.85 * a})`; g.lineWidth = 9; g.stroke(TARGETS[b.id].sil);
+    g.strokeStyle = `rgba(158,62,44,${0.7 * a})`; g.lineWidth = 3; g.setLineDash([14, 12]); g.stroke(TARGETS[b.id].sil);
+    g.restore();
+  },
+
+  render(opt = {}) {
+    Engine.compose();
+    const g = this.ctx, d = this.dpr, k = d * this.scale, win = this.mode === 'window';
+    this.updateGround(win ? 0 : opt.emboss ?? this.emboss);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    g.drawImage(this.back, 0, 0);
+    const full = [-this.ox / this.scale, -this.oy / this.scale, this.cssW / this.scale, this.cssH / this.scale];
+    if (win) {
+      const W = this.win;
+      g.save();
+      g.beginPath(); g.rect(W.x * d, W.y * d, W.w * d, W.h * d); g.clip();
+      g.setTransform(k, 0, 0, k, this.ox * d, this.oy * d);
+      this.drawLive(g, { full });
+      g.restore();
+      this.drawFrame(g);
+      return;
+    }
+    g.setTransform(k, 0, 0, k, this.ox * d, this.oy * d);
+    this.drawLive(g, { reveal: opt.reveal, full });
+    this.drawBeacon(g);
+    if (this.cursor) {
+      g.strokeStyle = 'rgba(74,54,34,0.3)'; g.lineWidth = 1.2 / this.scale;
+      g.beginPath(); g.arc(this.cursor.x, this.cursor.y, this.cursor.r, 0, TAU); g.stroke();
+    }
+  },
+
+  /* 小窗的木框 */
+  drawFrame(g) {
+    const W = this.win, d = this.dpr;
+    g.save(); g.setTransform(d, 0, 0, d, 0, 0);
+    const bar = (x, y, w, h, vert) => {
+      g.fillStyle = linear(g, x, y, vert ? x + w : x, vert ? y : y + h, [[0, '#6d4a31'], [0.45, '#4a3021'], [1, '#2a1a12']]);
+      g.fillRect(x, y, w, h);
+    };
+    const sh = 22;
+    for (const [x0, y0, x1, y1, rx, ry, rw, rh] of [
+      [W.x, W.y, W.x, W.y + sh, W.x, W.y, W.w, sh], [W.x, W.y + W.h, W.x, W.y + W.h - sh, W.x, W.y + W.h - sh, W.w, sh],
+      [W.x, W.y, W.x + sh, W.y, W.x, W.y, sh, W.h], [W.x + W.w, W.y, W.x + W.w - sh, W.y, W.x + W.w - sh, W.y, sh, W.h]]) {
+      g.fillStyle = linear(g, x0, y0, x1, y1, [[0, 'rgba(12,7,4,0.5)'], [1, 'rgba(12,7,4,0)']]); g.fillRect(rx, ry, rw, rh);
+    }
+    const t = 9;
+    bar(W.x - t, W.y - t, W.w + t * 2, t, false); bar(W.x - t, W.y + W.h, W.w + t * 2, t + 4, false);
+    bar(W.x - t, W.y, t, W.h, true); bar(W.x + W.w, W.y, t, W.h, true);
+    g.strokeStyle = 'rgba(220,170,120,0.35)'; g.lineWidth = 1; g.strokeRect(W.x - 0.5, W.y - 0.5, W.w + 1, W.h + 1);
+    g.restore();
+  },
+
+  /* 畫冊縮圖 */
+  thumbnail(w = 330) {
+    const c = makeCanvas(w, w * WINDOW_VIEW.h / WINDOW_VIEW.w), g = get2d(c), k = w / WINDOW_VIEW.w;
+    g.fillStyle = PAPER_BASE; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(this.paper, 0, 0, Math.min(this.paper.width, c.width * 2), Math.min(this.paper.height, c.height * 2), 0, 0, c.width, c.height);
+    Engine.compose();
+    g.setTransform(k, 0, 0, k, -WINDOW_VIEW.x * k, -WINDOW_VIEW.y * k);
+    const ghosts = Ghosts.list; Ghosts.list = [];
+    this.drawScene(g, { emboss: 0, full: [0, 0, DW, DH] });
+    Ghosts.list = ghosts;
+    return c.toDataURL('image/jpeg', 0.84);
+  },
+};
+
+/* ---------- 可調參數、本機存檔、傾斜感應 ---------- */
+// [鍵, 名稱, 最小, 最大, 間距, 單位, 預設]
+const PARAM_SPECS = [
+  ['radius', '筆刷半徑', 12, 60, 1, 'px', 26],
+  ['rough', '顆粒粗糙度', 0, 100, 5, '', 60],
+  ['vibMs', '震動毫秒數', 0, 40, 1, 'ms', 10],
+  ['vibDist', '滑多遠震一下', 6, 60, 1, 'px', 24],
+  ['threshold', '區域完成度門檻', 40, 95, 1, '%', 75],
+  ['ridgeMs', '摸到藏線的震動', 0, 60, 1, 'ms', 22],
+  ['fricVol', '摩擦聲音量', 0, 100, 5, '%', 70],
+  ['rainVol', '雨聲與風鈴音量', 0, 100, 5, '%', 60],
+  ['emboss', '紙上浮雕的明顯度', 0, 70, 2, '%', 28],
+];
+const PARAM_DEFAULTS = Object.fromEntries(PARAM_SPECS.map(s => [s[0], s[6]]));
+const Params = { ...PARAM_DEFAULTS };
+
+const Store = {
+  key: k => 'zjty.v1.' + k,
+  get(k, fallback = null) {
+    try { const s = window.localStorage.getItem(this.key(k)); return s ? JSON.parse(s) : fallback; } catch (e) { return fallback; }
+  },
+  set(k, v) {
+    try { window.localStorage.setItem(this.key(k), JSON.stringify(v)); return true; } catch (e) { return false; }
+  },
+  remove(k) { try { window.localStorage.removeItem(this.key(k)); } catch (e) { /* 無法使用儲存空間 */ } },
+};
+
+function loadParams() {
+  const saved = Store.get('params', {});
+  for (const [k, , min, max] of PARAM_SPECS)
+    if (saved && Number.isFinite(saved[k])) Params[k] = clamp(saved[k], min, max);
+}
+function applyParams() {
+  Sound.fricVol = Params.fricVol / 100;
+  Sound.rainVol = Params.rainVol / 100;
+  View.emboss = Params.emboss / 100;
+}
+
+/* 傾斜手機：燈籠與風鈴擺動、金箔流光 */
+const Tilt = {
+  state: 'idle',   // idle | waiting | on | nodata | denied | unsupported
+  base: null, timer: 0, onChange: null,
+  get needsPermission() {
+    return typeof window.DeviceOrientationEvent !== 'undefined' && typeof window.DeviceOrientationEvent.requestPermission === 'function';
+  },
+  set(s) { this.state = s; if (this.onChange) this.onChange(s); },
+  /* 先直接監聽：多數 Android 瀏覽器不用詢問就有資料 */
+  listen() {
+    if (typeof window.DeviceOrientationEvent === 'undefined') { this.set('unsupported'); return; }
+    if (this.state === 'on' || this.state === 'waiting') return;
+    this.base = null;
+    this.handler = this.handler || (e => this.read(e));
+    window.addEventListener('deviceorientation', this.handler);   // 同一個函式重複加入不會重複觸發
+    this.set('waiting');
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { if (this.state === 'waiting') this.set('nodata'); }, 2500);
+  },
+  /* 收不到資料時由按鈕呼叫：iPhone 這類瀏覽器只允許在點擊裡詢問授權 */
+  request() {
+    if (this.state === 'on') return;
+    const again = () => { this.state = 'idle'; this.listen(); };
+    if (!this.needsPermission) { again(); return; }
+    window.DeviceOrientationEvent.requestPermission()
+      .then(r => (r === 'granted' ? again() : this.set('denied')))
+      .catch(() => this.set('denied'));
+  },
+  read(e) {
+    if (e.gamma === null || e.beta === null || e.gamma === undefined) return;
+    const angle = ((window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0);
+    let x = e.gamma, y = e.beta;
+    if (angle === 90) { x = e.beta; y = -e.gamma; }
+    else if (angle === 270 || angle === -90) { x = -e.beta; y = e.gamma; }
+    if (this.state !== 'on') this.set('on');
+    // 基準角度緩慢跟隨目前的拿法
+    if (!this.base || Math.abs(x - this.base.x) > 100) this.base = { x, y };
+    this.base.x = lerp(this.base.x, x, 0.004); this.base.y = lerp(this.base.y, y, 0.004);
+    World.tilt.x = lerp(World.tilt.x, clamp((x - this.base.x) / 24, -1, 1), 0.35);
+    World.tilt.y = lerp(World.tilt.y, clamp((y - this.base.y) / 24, -1, 1), 0.35);
+  },
+  get label() {
+    return { idle: '尚未啟用', waiting: '等待感應資料…', on: '運作中', nodata: '收不到感應資料（可點燈籠代替）', denied: '未取得授權', unsupported: '這個裝置不支援' }[this.state];
+  },
+};
+
+/* ---------- 介面：印章進度、顏料碟、紙籤按鈕、提示 ---------- */
+const $ = id => document.getElementById(id);
+const MEDIUM_TIPS = {
+  finger: '指尖：只摸紙、不上色，用來找藏著的線',
+  crayon: '溫潤蠟筆',
+  charcoal: '沙沙炭筆',
+  gold: '微光金箔粉，傾斜手機會流光',
+};
+
+const UI = {
+  el: {}, seals: {}, toastTimer: 0,
+
+  init() {
+    ['hud', 'seals', 'toast', 'finish', 'fSave', 'fWindow', 'fStay', 'chipTilt', 'chipWindow', 'btnAlbum', 'btnReset', 'btnTune', 'btnMute', 'start', 'startMsg']
+      .forEach(id => (this.el[id] = $(id)));
+    this.el.seals.querySelectorAll('.seal').forEach(b => {
+      this.seals[b.dataset.id] = b;
+      b.addEventListener('click', () => this.askSeal(b.dataset.id));
+      b.addEventListener('animationend', () => b.classList.remove('stamping'));
+    });
+    this.dishes = Array.from(document.querySelectorAll('.dish'));
+    this.dishes.forEach(b => b.addEventListener('click', () => { this.setMedium(b.dataset.m); this.toast(MEDIUM_TIPS[b.dataset.m], 1800); }));
+    this.setMedium(App.medium);
+
+    this.el.btnMute.addEventListener('click', () => {
+      Sound.unlock();
+      Sound.setMuted(!Sound.muted);
+      this.el.btnMute.setAttribute('aria-pressed', String(Sound.muted));
+      this.toast(Sound.muted ? '已靜音' : '聲音開啟', 1200);
+    });
+    this.el.btnAlbum.addEventListener('click', () => Gallery.open());
+    this.el.btnTune.addEventListener('click', () => Panel.toggle());
+    this.bindHold(this.el.btnReset, 900,
+      () => { App.newPaper(); Haptics.buzz(30, true); this.toast('換上一張新紙'); },
+      () => this.toast('按住不放，才會重置畫布'));
+
+    this.el.chipTilt.addEventListener('click', () => { Tilt.request(); this.chip('chipTilt', false); });
+    this.el.chipWindow.addEventListener('click', () => WindowMode.open());
+    this.el.fSave.addEventListener('click', () => {
+      if (Gallery.isCurrentKept()) { App.newPaper(); this.toast('換上一張新紙'); return; }
+      if (Gallery.keepCurrent()) this.syncFinish();
+    });
+    this.el.fWindow.addEventListener('click', () => WindowMode.open());
+    this.el.fStay.addEventListener('click', () => this.showFinish(false));
+
+    // 手機上避免長按選單、雙指縮放與下拉重整
+    document.addEventListener('contextmenu', e => { if (e.target.id !== 'copyBox') e.preventDefault(); });
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('dragstart', e => e.preventDefault());
+    document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('#panel, #album'))) e.preventDefault(); }, { passive: false });
+  },
+
+  bindHold(btn, ms, done, short) {
+    let timer = 0;
+    const press = () => {
+      if (timer) return;
+      btn.classList.add('holding');
+      timer = setTimeout(() => { timer = 0; btn.classList.remove('holding'); done(); }, ms);
+    };
+    const release = tell => {
+      if (!timer) return;
+      clearTimeout(timer); timer = 0; btn.classList.remove('holding');
+      if (tell) short();
+    };
+    btn.addEventListener('pointerdown', e => { if (!(e.button > 0)) press(); });
+    btn.addEventListener('pointerup', () => release(true));
+    btn.addEventListener('pointercancel', () => release(false));
+    btn.addEventListener('pointerleave', () => release(false));
+    btn.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); press(); } });
+    btn.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') release(true); });
+  },
+
+  toast(text, ms = 2400) {
+    const t = this.el.toast;
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  },
+  hideToast() { clearTimeout(this.toastTimer); this.el.toast.classList.remove('show'); },
+
+  setMedium(m) {
+    App.medium = m;
+    this.dishes.forEach(b => {
+      const on = b.dataset.m === m;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    App.prebuild(m);
+  },
+
+  need(id) { const t = Params.threshold / 100; return id === 'cat' ? Math.min(0.58, t) : t; },
+
+  /* justAwoke：剛甦醒的印章才播蓋章動畫 */
+  refreshSeals(justAwoke) {
+    for (const id in this.seals) {
+      const b = this.seals[id], awake = World.awake[id];
+      b.classList.toggle('awake', awake);
+      if (id === 'cat') b.hidden = !awake;     // 藏起來的驚喜，找到才出現
+      b.style.setProperty('--p', awake ? 0 : clamp(Tracker.ratio(id) / this.need(id), 0, 1).toFixed(3));
+      b.setAttribute('aria-label', TARGETS[id].name + (awake ? '，已甦醒' : ''));
+      if (justAwoke === id) { b.classList.remove('stamping'); void b.offsetWidth; b.classList.add('stamping'); }
+    }
+  },
+
+  askSeal(id) {
+    const name = TARGETS[id].name;
+    if (World.awake[id]) {
+      const wait = WAIT_HINT[id];
+      this.toast(wait && wait[1](World) ? wait[0] : `${name}已經甦醒`);
+      return;
+    }
+    this.toast(`${name}拓了 ${Math.round(Tracker.ratio(id) * 100)}%，到 ${Math.round(this.need(id) * 100)}% 會甦醒`);
+    View.beacon = { id, t: 0 };
+  },
+
+  chip(id, show) { this.el[id].hidden = !show; },
+
+  showFinish(on) {
+    this.el.finish.hidden = !on;
+    $('chips').hidden = on;   // 卡片出現時，下方小按鈕先收起來
+    if (on) this.syncFinish();
+    this.chip('chipWindow', !on && World.finished);
+  },
+  syncFinish() { this.el.fSave.textContent = Gallery.isCurrentKept() ? '換一張新紙' : '收進畫冊'; },
+};
+
+/* ---------- 調校面板：手感滑桿＋檢核工具 ---------- */
+const Panel = {
+  open: false, timer: 0, inputs: {}, outputs: {}, wakers: {},
+
+  init() {
+    this.el = $('panel');
+    const box = $('sliders');
+    for (const [key, label, min, max, step] of PARAM_SPECS) {
+      const row = document.createElement('label'), name = document.createElement('span');
+      const out = document.createElement('output'), input = document.createElement('input');
+      row.className = 'field'; name.textContent = label;
+      Object.assign(input, { type: 'range', min, max, step });
+      input.id = 'p_' + key; input.value = Params[key];
+      input.addEventListener('input', () => this.set(key, Number(input.value)));
+      input.addEventListener('change', () => this.commit(key));
+      let before = null;
+      input.addEventListener('pointerdown', () => { before = input.value; });
+      input.addEventListener('pointerup', () => { before = null; });
+      input.addEventListener('pointercancel', () => {   // 瀏覽器接手捲動面板：手指不是要調滑桿，還原
+        if (before !== null && input.value !== before) { input.value = before; this.set(key, Number(before)); }
+        before = null;
+      });
+      row.append(name, out, input); box.append(row);
+      this.inputs[key] = input; this.outputs[key] = out;
+      this.label(key);
+    }
+    for (const id of AWAKE_IDS) {
+      const b = document.createElement('button');
+      b.className = 'slip'; b.textContent = TARGETS[id].name; b.dataset.wake = id;
+      b.addEventListener('click', () => { World.awaken(id); this.refresh(); });
+      $('wakeButtons').append(b); this.wakers[id] = b;
+    }
+    $('panelClose').addEventListener('click', () => this.toggle(false));
+    $('chkReveal').addEventListener('change', e => { App.reveal = e.target.checked; App.dirty = true; });
+    $('btnVibTest').addEventListener('click', () => {
+      if (!Haptics.supported) { UI.toast('這個瀏覽器不能震動，改用聲音和畫面回饋'); return; }
+      Haptics.pattern([40, 80, 40]);
+      UI.toast('沒感覺的話，檢查手機的震動、觸控回饋與靜音設定', 3600);
+    });
+    $('btnTilt').addEventListener('click', () => { Tilt.request(); this.refresh(); });
+    $('btnCopy').addEventListener('click', () => this.copy());
+    $('btnDefaults').addEventListener('click', () => {
+      Object.assign(Params, PARAM_DEFAULTS);
+      for (const [key] of PARAM_SPECS) { this.inputs[key].value = Params[key]; this.label(key); }
+      this.apply(); this.commit('threshold'); UI.toast('已恢復預設值');
+    });
+  },
+
+  label(key) { this.outputs[key].textContent = Params[key] + PARAM_SPECS.find(s => s[0] === key)[5]; },
+  apply() { applyParams(); Store.set('params', Params); App.dirty = true; UI.refreshSeals(); },
+  set(key, value) {
+    Params[key] = value; this.label(key); this.apply();
+    if (key === 'radius') App.previewBrush();
+  },
+  /* 放開滑桿時給一次回饋 */
+  commit(key) {
+    if (key === 'threshold') World.check(Params.threshold / 100);
+    if (key === 'vibMs') Haptics.buzz(Params.vibMs, true);
+    if (key === 'ridgeMs') Haptics.buzz(Params.ridgeMs, true);
+    if (key === 'fricVol') { Sound.unlock(); Sound.ridgeTick(0.8); }
+    if (key === 'rainVol') { Sound.unlock(); Sound.chime(0.6); }
+  },
+
+  toggle(on = !this.open) {
+    this.open = on;
+    this.el.hidden = !on;
+    $('btnTune').setAttribute('aria-expanded', String(on));
+    $('copyBox').hidden = true;
+    clearInterval(this.timer);
+    if (on) { this.refresh(); this.timer = setInterval(() => this.refresh(), 350); }
+  },
+
+  refresh() {
+    $('stats').textContent = '完成度　' + AWAKE_IDS.map(id => `${TARGETS[id].name} ${World.awake[id] ? '醒' : Math.round(Tracker.ratio(id) * 100) + '%'}`).join('　');
+    for (const id of AWAKE_IDS) this.wakers[id].disabled = World.awake[id];
+    $('vibStatus').textContent = Haptics.supported ? `震動：支援（已觸發 ${Haptics.count} 次）` : '震動：這個瀏覽器不支援';
+    $('tiltStatus').textContent = '傾斜：' + Tilt.label;
+    const sound = !Sound.ctx ? '未啟動' : Sound.muted ? '靜音中' : Sound.ready ? `輸出 ${Math.round(Sound.level() * 1000)}` : '暫停';
+    $('perf').textContent = `動起來時每秒 ${App.fps || '—'} 幀，每幀算圖約 ${App.renderMs.toFixed(1)} 毫秒（靜止時不重畫）　聲音${sound}`;
+  },
+
+  copy() {
+    const text = '紙境拓印參數 ' + JSON.stringify(Params);
+    const fallback = () => {
+      const box = $('copyBox');
+      box.hidden = false; box.value = text; box.focus(); box.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { /* 改由使用者手動複製 */ }
+      UI.toast(ok ? '已複製參數' : '請長按框內文字手動複製', 3000);
+      box.scrollIntoView({ block: 'nearest' });
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => UI.toast('已複製參數'), fallback);
+    else fallback();
+  },
+};
+
+/* ---------- 畫冊 ---------- */
+const ALBUM_MAX = 8;
+const copyOf = o => JSON.parse(JSON.stringify(o));
+const dateText = t => {
+  const d = new Date(t), two = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${two(d.getMonth() + 1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+
+const Gallery = {
+  items: [],
+
+  init() {
+    const saved = Store.get('album', []);
+    this.items = Array.isArray(saved) ? saved.filter(a => a && Array.isArray(a.log) && a.awake && a.thumb) : [];
+    this.el = $('album');
+    $('albumClose').addEventListener('click', () => this.close());
+  },
+
+  complete() { return MAIN_IDS.every(id => World.awake[id]); },
+  /* new：還沒收藏　changed：收藏後又拓了幾筆　kept：畫冊裡就是這個版本 */
+  currentState() {
+    const k = App.kept;
+    if (!k || !this.items.some(a => a.id === k.id)) return 'new';
+    return k.len === Strokes.log.length ? 'kept' : 'changed';
+  },
+  isCurrentKept() { return this.currentState() === 'kept'; },
+
+  keepCurrent() {
+    if (!this.complete()) return false;
+    const at = App.kept ? this.items.findIndex(a => a.id === App.kept.id) : -1;
+    if (at < 0 && this.items.length >= ALBUM_MAX) { UI.toast(`畫冊放滿 ${ALBUM_MAX} 張了，先刪掉一張`); return false; }
+    Strokes.flush();
+    const entry = { id: at >= 0 ? App.kept.id : Date.now().toString(36), at: Date.now(), thumb: View.thumbnail(), log: copyOf(Strokes.log), awake: { ...World.awake } };
+    const next = this.items.slice();
+    if (at >= 0) next[at] = entry; else next.unshift(entry);
+    this.items = next;
+    App.kept = { id: entry.id, len: Strokes.log.length };
+    App.saveNow();
+    if (!Store.set('album', next)) UI.toast('瀏覽器不讓存檔或空間不夠，這張只保留到關閉頁面', 4200);
+    else UI.toast(at >= 0 ? '已更新畫冊' : '已收進畫冊');
+    App.dirty = true;
+    return true;
+  },
+
+  open() {
+    if (App.state !== 'play') return;
+    Input.cancel(); Panel.toggle(false); UI.hideToast();
+    App.state = 'album';
+    Sound.silence();
+    this.render();
+    this.el.hidden = false;
+    this.el.scrollTop = 0;
+  },
+  close() {
+    this.el.hidden = true;
+    if (App.state === 'album') App.state = 'play';
+    App.dirty = true;
+  },
+
+  button(text, fn, primary) {
+    const b = document.createElement('button');
+    b.className = primary ? 'slip primary' : 'slip';
+    b.textContent = text;
+    b.addEventListener('click', fn);
+    return b;
+  },
+
+  render() {
+    const box = $('albumNow');
+    box.textContent = '';
+    const text = document.createElement('p'), row = document.createElement('div');
+    row.className = 'row';
+    const n = MAIN_IDS.filter(id => World.awake[id]).length;
+    if (!this.complete()) text.textContent = `手上這張甦醒了 ${n} 樣。雲、屋簷、水車、燈籠都甦醒後，就能收進畫冊。`;
+    else {
+      const state = this.currentState();
+      text.textContent = { new: '手上這張完成了。', changed: '收藏之後，你又添了幾筆。', kept: '手上這張已經收在畫冊裡。' }[state];
+      if (state !== 'kept') row.append(this.button(state === 'new' ? '收進畫冊' : '更新畫冊裡的版本', () => { if (this.keepCurrent()) this.render(); }, true));
+      else row.append(this.button('換一張新紙', () => { this.close(); App.newPaper(); UI.toast('換上一張新紙'); }));
+    }
+    if (World.awake.cloud) row.append(this.button('開小窗聽雨', () => { this.close(); WindowMode.open(); }));
+    box.append(text, row);
+
+    const list = $('albumList');
+    list.textContent = '';
+    if (!this.items.length) {
+      const li = document.createElement('li');
+      li.className = 'sub'; li.style.gridColumn = '1 / -1'; li.style.textAlign = 'center';
+      li.textContent = '畫冊還是空的。';
+      list.append(li);
+    }
+    for (const item of this.items) {
+      const li = document.createElement('li'), img = document.createElement('img'), time = document.createElement('time'), tools = document.createElement('div');
+      li.className = 'leaf'; tools.className = 'row';
+      img.src = item.thumb; img.alt = `${dateText(item.at)} 拓的雨夜茶屋`;
+      img.addEventListener('click', () => this.play(item));
+      time.textContent = dateText(item.at);
+      let armed = 0;
+      const del = this.button('刪除', () => {
+        if (!armed) {
+          del.textContent = '再按一次刪除';
+          armed = setTimeout(() => { armed = 0; del.textContent = '刪除'; }, 2600);
+          return;
+        }
+        clearTimeout(armed);
+        this.items = this.items.filter(a => a.id !== item.id);
+        Store.set('album', this.items);
+        this.render();
+      });
+      tools.append(this.button('聽雨', () => this.play(item)), del);
+      li.append(img, time, tools);
+      list.append(li);
+    }
+  },
+
+  /* 翻開舊作：先收好手上這張，看完再放回來 */
+  async play(item) {
+    if (App.state !== 'album') return;
+    this.el.hidden = true;
+    App.stashCurrent();
+    await App.load(item, '翻開這一張…');
+    WindowMode.open({ fromAlbum: true });
+  },
+};
+
+/* ---------- 雨聲小窗：睡前或工作時放著聽 ---------- */
+const WindowMode = {
+  fromAlbum: false, endAt: 0, timer: 0, hideTimer: 0, sleepTimer: 0, dimmed: false, asleep: false, wake: null, wantWake: false,
+
+  init() {
+    this.timerButtons = Array.from($('timers').querySelectorAll('button'));
+    this.timerButtons.forEach(b => b.addEventListener('click', () => this.setTimer(Number(b.dataset.min))));
+    $('winDim').addEventListener('click', () => { this.setDim(!this.dimmed); this.peek(); });
+    $('winBack').addEventListener('click', () => this.close());
+    $('night').addEventListener('click', () => this.close());
+  },
+
+  open(opt = {}) {
+    if (App.state !== 'play' && App.state !== 'loading') return;
+    this.fromAlbum = !!opt.fromAlbum;
+    Input.cancel(); Panel.toggle(false); UI.showFinish(false); UI.chip('chipWindow', false); UI.hideToast();
+    App.state = 'window';
+    View.setMode('window'); View.cursor = null; View.beacon = null;
+    $('hud').hidden = true; $('winui').hidden = false;
+    this.asleep = false;
+    this.setDim(false);
+    this.setTimer(0);
+    Sound.unlock();
+    this.keepAwake(true);
+    App.dirty = true;
+  },
+
+  setTimer(minutes) {
+    this.endAt = minutes ? Date.now() + minutes * 60000 : 0;
+    this.timerButtons.forEach(b => b.classList.toggle('on', Number(b.dataset.min) === minutes));
+    Sound.setFade(1);
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 500);   // 用計時器：畫面不更新時也照常倒數
+    this.tick();
+    this.peek();
+  },
+
+  tick() {
+    if (this.asleep) return;
+    const status = $('winStatus');
+    if (!this.endAt) { status.textContent = '雨聲小窗'; return; }
+    const left = this.endAt - Date.now();
+    if (left <= 0) { this.goodnight(); return; }
+    if (left < 60000) Sound.setFade(clamp(left / 60000, 0, 1));   // 最後一分鐘慢慢變小
+    status.textContent = left < 60000 ? '雨聲漸漸遠了' : `還有 ${Math.ceil(left / 60000)} 分鐘`;
+  },
+
+  goodnight() {
+    this.asleep = true;
+    clearInterval(this.timer); clearTimeout(this.hideTimer);
+    Sound.setFade(0);
+    $('night').hidden = false; $('winui').hidden = true; $('dim').hidden = true;
+    this.keepAwake(false);
+    this.sleepTimer = setTimeout(() => { if (this.asleep && Sound.ctx) Sound.ctx.suspend(); }, 3000);
+  },
+
+  setDim(on) {
+    this.dimmed = on;
+    $('dim').hidden = !on;
+    $('winDim').setAttribute('aria-pressed', String(on));
+    $('winDim').textContent = on ? '調亮畫面' : '調暗畫面';
+  },
+
+  peek() {
+    $('winui').classList.remove('quiet');
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => $('winui').classList.add('quiet'), 5000);
+  },
+  tapCanvas() {
+    if ($('winui').classList.contains('quiet')) this.peek();
+    else { clearTimeout(this.hideTimer); $('winui').classList.add('quiet'); }
+  },
+
+  async keepAwake(on) {
+    this.wantWake = on;
+    try {
+      if (on && navigator.wakeLock && !this.wake) {
+        const lock = await navigator.wakeLock.request('screen');
+        if (!this.wantWake) { lock.release(); return; }
+        this.wake = lock;
+        lock.addEventListener('release', () => { if (this.wake === lock) this.wake = null; });
+      } else if (!on && this.wake) {
+        const lock = this.wake; this.wake = null;
+        await lock.release();
+      }
+    } catch (e) { /* 不支援螢幕常亮的瀏覽器照樣能用 */ }
+  },
+
+  close() {
+    if (App.state !== 'window') return;
+    clearInterval(this.timer); clearTimeout(this.hideTimer); clearTimeout(this.sleepTimer);
+    this.asleep = false;
+    Sound.unlock(); Sound.setFade(1);
+    this.keepAwake(false);
+    $('night').hidden = true; $('winui').hidden = true; $('dim').hidden = true;
+    View.setMode('paint');
+    $('hud').hidden = false;
+    App.state = 'play';
+    if (this.fromAlbum) { this.fromAlbum = false; App.restoreStash(); }
+    else UI.chip('chipWindow', World.finished);
+    App.dirty = true;
+  },
+};
+
+/* ---------- 指尖輸入：塗抹、手速、顆粒震動、摸藏線、點燈籠 ---------- */
+const Input = {
+  id: null, active: false, medium: 'crayon', speed: 0, travel: 0, distAcc: 0, ridge: 0, ridgeOn: false,
+  lastTick: 0, lastCheck: 0, movedAt: 0, gx: 0, gy: 0,
+
+  bind(canvas) {
+    this.canvas = canvas;
+    canvas.addEventListener('pointerdown', e => this.down(e));
+    canvas.addEventListener('pointermove', e => this.move(e));
+    canvas.addEventListener('pointerup', e => this.up(e, false));
+    canvas.addEventListener('pointercancel', e => this.up(e, true));
+    canvas.addEventListener('lostpointercapture', e => this.up(e, true));
+    canvas.addEventListener('pointerleave', () => { if (this.id === null && View.cursor) { View.cursor = null; App.dirty = true; } });
+    // 電腦測試用：左右方向鍵代替傾斜
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (e.target.tagName !== 'INPUT') World.tilt.x = e.key === 'ArrowLeft' ? -0.85 : 0.85; }
+    });
+    window.addEventListener('keyup', e => { if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.tagName !== 'INPUT') World.tilt.x = 0; });
+  },
+
+  radius() { return Params.radius / View.scale; },
+
+  down(e) {
+    if (App.state === 'window') { WindowMode.tapCanvas(); return; }
+    if (App.state !== 'play' || this.id !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    this.id = e.pointerId;
+    try { this.canvas.setPointerCapture(e.pointerId); } catch (err) { /* 少數瀏覽器不支援 */ }
+    Sound.unlock();
+    if (!UI.el.finish.hidden) UI.showFinish(false);
+    this.active = true; this.speed = 0; this.travel = 0; this.distAcc = 0; this.ridge = 0; this.ridgeOn = false;
+    this.lastX = e.clientX; this.lastY = e.clientY; this.lastT = e.timeStamp;
+    this.downT = this.movedAt = performance.now();
+    const [x, y] = View.toDesign(e.clientX, e.clientY);
+    this.x = this.sx = x; this.y = this.sy = y;
+    this.medium = App.medium;
+    if (this.medium !== 'finger') Strokes.begin(x, y, this.medium, this.radius(), Params.rough);
+    this.feel(x, y, x, y);
+    View.cursor = { x, y, r: this.radius() };
+    View.beacon = null;
+    App.dirty = true;
+  },
+
+  move(e) {
+    if (this.id === null) {
+      if (e.pointerType === 'mouse' && App.state === 'play') {
+        const [x, y] = View.toDesign(e.clientX, e.clientY);
+        View.cursor = { x, y, r: this.radius() }; App.dirty = true;
+      }
+      return;
+    }
+    if (e.pointerId !== this.id) return;
+    const merged = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ev of merged.length ? merged : [e]) this.step(ev.clientX, ev.clientY, ev.timeStamp || e.timeStamp);
+  },
+
+  step(cx, cy, t) {
+    const dist = Math.hypot(cx - this.lastX, cy - this.lastY);
+    if (dist < 0.5) return;
+    const dt = clamp((t - this.lastT) / 1000, 0.006, 0.1);
+    this.speed = this.speed * 0.7 + Math.min(4000, dist / dt) * 0.3;   // CSS px / 秒
+    this.lastX = cx; this.lastY = cy; this.lastT = t;
+    this.movedAt = performance.now();
+    this.travel += dist;
+    this.distAcc += dist;
+    if (this.distAcc >= Params.vibDist) { this.distAcc %= Params.vibDist; Haptics.buzz(Params.vibMs); }
+
+    const [x, y] = View.toDesign(cx, cy);
+    this.feel(this.x, this.y, x, y);
+    this.x = x; this.y = y;
+    if (Strokes.cur && Math.hypot(x - this.sx, y - this.sy) >= Math.max(8, Strokes.cur.r * 0.14)) {
+      Strokes.add(x, y, clamp(1.2 - this.speed / 1900, 0.36, 1.15));   // 慢＝深，快＝淡
+      this.sx = x; this.sy = y;
+    }
+    View.cursor = { x, y, r: this.radius() };
+    App.dirty = true;
+  },
+
+  /* 沿著移動路徑查有沒有碰到紙下的線 */
+  feel(x0, y0, x1, y1) {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 7));
+    for (let i = 1; i <= n; i++) {
+      const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n), r = Engine.ridgeAt(x, y, 6);
+      if (!this.ridgeOn && r > 0.4) { this.ridgeOn = true; this.hitRidge(x, y, r); }
+      else if (this.ridgeOn && r < 0.2) this.ridgeOn = false;
+      else if (this.ridgeOn && Math.hypot(x - this.gx, y - this.gy) > 18) this.ghost(x, y);   // 順著線摸，一路浮現
+      this.ridge = r;
+    }
+  },
+  ghost(x, y) {
+    if (this.medium !== 'finger' && Strokes.heatAt(x, y) > 3) return;
+    Ghosts.add(x, y); this.gx = x; this.gy = y;
+  },
+  hitRidge(x, y, r) {
+    const now = performance.now();
+    if (now - this.lastTick < 75) return;
+    this.lastTick = now;
+    Sound.ridgeTick(0.45 + 0.55 * r);
+    Haptics.buzz(Params.ridgeMs, true);
+    this.ghost(x, y);
+  },
+
+  up(e, cancelled) {
+    if (e.pointerId !== this.id) return;
+    const quick = !cancelled && this.travel < 12 && performance.now() - this.downT < 350;
+    this.release();
+    if (quick) this.poke(this.x, this.y);
+  },
+  release() {
+    this.id = null; this.active = false;
+    const painted = !!Strokes.cur;
+    if (painted) { Strokes.end(); World.check(Params.threshold / 100); }
+    Sound.silence();
+    View.cursor = null;
+    App.dirty = true;
+    App.onStrokeEnd(painted);
+  },
+  cancel() { if (this.id !== null) this.release(); },
+
+  poke(x, y) {
+    const near = (id, cx, cy, r) => { const [lx, ly] = invXfPoint(Engine.byId[id].xf, x, y); return Math.hypot(lx - cx, ly - cy) < r; };
+    if (World.awake.lantern && near('lantern', LANTERN.cx, LANTERN.cy, 80)) World.poke('lantern', x < LANTERN.cx ? -1 : 1);
+    else if (World.awake.eaves && near('furin', 566, 882, 62)) World.poke('furin', x < 566 ? -1 : 1);
+  },
+
+  /* 每幀呼叫：更新摩擦聲、順便檢查完成度 */
+  tick(now, dt) {
+    if (!this.active) return;
+    if (performance.now() - this.movedAt > 70) this.speed *= Math.pow(0.0004, dt);   // 停住就安靜下來
+    Sound.friction(this.speed, this.medium, this.ridge);
+    if (now - this.lastCheck > 150) {
+      this.lastCheck = now;
+      if (Strokes.cur) { World.check(Params.threshold / 100); UI.refreshSeals(); }
+    }
+  },
+};
+
+/* ---------- 啟動、主迴圈、存讀檔、事件回饋 ---------- */
+const MELODY = { cloud: [392, 523.25, 587.33], eaves: [440, 587.33, 659.25], wheel: [329.63, 440, 523.25], lantern: [523.25, 659.25, 783.99, 1046.5] };
+
+const App = {
+  state: 'boot',   // boot | ready | loading | play | album | window
+  medium: 'crayon', dirty: true, reveal: false, fps: 0, renderMs: 0, stamps: [], lastT: 0, lastVersion: -1, lastTilt: '', skip: false,
+  saved: null, stash: null, kept: null, saveTimer: 0, brushTimer: 0, warned: false, pendingFinish: false, sealHinted: false,
+
+  async boot() {
+    const canvas = $('stage');
+    loadParams();
+    View.init(canvas);
+    applyParams();
+    this.fit();
+    UI.init(); Panel.init(); Gallery.init(); WindowMode.init(); Input.bind(canvas);
+    this.bindStart();
+    this.bindPage();
+    this.paintBlank();
+    await new Promise(res => requestAnimationFrame(() => setTimeout(res, 30)));   // 先讓開場畫面出現
+    Engine.init(clamp(View.scale * View.dpr, 0.8, 1.15));
+    Tracker.init();
+    World.calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    World.reset();
+    World.hooks = {
+      awaken: id => this.onAwaken(id),
+      hint: text => { if (this.state === 'play') UI.toast(text, 3800); },
+      link: k => { if (k === 'light') Sound.ignite(); },
+      finish: () => this.onFinish(),
+    };
+    Tilt.onChange = state => {
+      if (state !== 'on') return;
+      UI.chip('chipTilt', false);
+      if (World.awake.lantern && this.state === 'play') UI.toast('傾斜手機，燈籠會跟著晃', 2600);
+    };
+    this.saved = this.readProgress();
+    this.state = 'ready';
+    View.render();
+    $('startMsg').textContent = this.saved ? '輕點一下，接著拓上次那張紙' : '輕點一下，開始拓印';
+    $('start').classList.add('ready');
+    requestAnimationFrame(t => this.loop(t));
+  },
+
+  fit() {
+    if (!View.resize()) return false;
+    View.canvas.style.width = View.cssW + 'px';
+    View.canvas.style.height = View.cssH + 'px';
+    return true;
+  },
+  paintBlank() { View.ctx.setTransform(1, 0, 0, 1, 0, 0); View.ctx.drawImage(View.paper, 0, 0); },
+
+  bindStart() {
+    const start = $('start');
+    start.addEventListener('click', () => this.begin());
+    start.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.begin(); } });
+  },
+
+  async begin() {
+    if (this.state !== 'ready') return;
+    Sound.unlock();            // 聲音與震動都要從這一下點擊解鎖
+    Haptics.buzz(14, true);
+    Tilt.listen();
+    const start = $('start'), saved = this.saved;
+    start.classList.remove('ready');
+    if (saved) {
+      $('startMsg').textContent = '展開上次那張紙…';
+      await this.load(saved, null);
+      this.kept = saved.kept || null;
+    }
+    this.saved = null;
+    start.classList.add('gone');
+    setTimeout(() => (start.hidden = true), 750);
+    $('hud').hidden = false;
+    this.state = 'play';
+    UI.refreshSeals();
+    UI.chip('chipWindow', World.finished);
+    if (World.awake.lantern) this.offerTilt();
+    if (!saved) UI.toast('用指尖來回塗抹。紙下藏著線，摸得到', 4800);
+    this.dirty = true;
+  },
+
+  /* ---- 紙張 ---- */
+  wipe() {
+    Strokes.end(); Engine.clear(); Tracker.reset(); Strokes.reset(); World.reset();
+    Ghosts.list = []; View.beacon = null; this.pendingFinish = false;
+  },
+
+  async load(data, message) {
+    this.state = 'loading';
+    if (message) UI.toast(message, 60000);
+    this.wipe();
+    try {
+      await Strokes.replay(data.log, p => { if (!message) $('startMsg').textContent = `展開上次那張紙… ${Math.round(p * 100)}%`; });
+      for (const id of AWAKE_IDS) if (data.awake && data.awake[id]) World.awaken(id, { restore: true });
+      World.settle();
+    } catch (e) {
+      console.error(e);
+      this.wipe();
+      UI.toast('這張紙讀不出來，先給你一張新的', 3600);
+      message = null;
+    }
+    if (message) UI.hideToast();
+    UI.refreshSeals();
+    this.dirty = true;
+  },
+
+  newPaper() {
+    Input.cancel();
+    this.wipe();
+    this.kept = null;
+    clearTimeout(this.saveTimer);
+    Store.remove('progress');
+    UI.showFinish(false);
+    UI.chip('chipTilt', false);
+    UI.refreshSeals();
+    this.dirty = true;
+  },
+
+  snapshot() { return { v: 1, log: Strokes.log, awake: { ...World.awake }, kept: this.kept, at: Date.now() }; },
+  readProgress() {
+    const p = Store.get('progress');
+    return p && Array.isArray(p.log) && p.log.length ? p : null;
+  },
+  saveNow() {
+    clearTimeout(this.saveTimer);
+    // 還沒讀完上次進度，或正在翻舊作時，不能覆蓋手上那張
+    if (this.stash || this.state === 'boot' || this.state === 'ready' || this.state === 'loading') return;
+    if (!Strokes.log.length) { Store.remove('progress'); return; }
+    if (!Store.set('progress', this.snapshot()) && !this.warned) { this.warned = true; UI.toast('這個瀏覽器沒辦法自動存檔', 3800); }
+  },
+  saveSoon(ms = 900) { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveNow(), ms); },
+
+  stashCurrent() { this.saveNow(); this.stash = copyOf(this.snapshot()); },
+  async restoreStash() {
+    const s = this.stash;
+    if (!s) return;
+    await this.load(s, '收回手上那張…');
+    this.kept = s.kept;
+    this.stash = null;
+    this.state = 'play';
+    UI.refreshSeals();
+    UI.chip('chipWindow', World.finished);
+    this.dirty = true;
+  },
+
+  /* ---- 事件回饋 ---- */
+  onAwaken(id) {
+    UI.refreshSeals(id);
+    const buzz = Params.vibMs > 0 || Params.ridgeMs > 0;
+    if (id === 'cat') {
+      Sound.mew(); Sound.purr();
+      UI.toast(World.amt.rain > 0.2 ? '簷下有貓躲雨' : '找到一隻躲在廊下的貓', 3800);
+      if (buzz) Haptics.pattern([18, 90, 18, 90, 18]);
+    } else {
+      Sound.melody(MELODY[id]);
+      if (buzz) Haptics.pattern([24, 60, 36]);
+    }
+    if (id === 'lantern') {
+      this.offerTilt();
+      setTimeout(() => { if (World.awake.lantern && Tilt.state === 'on' && this.state === 'play') UI.toast('傾斜手機，燈籠會跟著晃', 2800); }, 5200);
+    }
+    this.saveSoon(2400);
+  },
+  offerTilt() { if (Tilt.needsPermission && Tilt.state !== 'on') UI.chip('chipTilt', true); },
+  onFinish() { Sound.finale(); this.pendingFinish = true; this.saveSoon(); },
+
+  onStrokeEnd(painted) {
+    if (!painted) return;
+    UI.refreshSeals();
+    this.saveSoon();
+    if (!this.sealHinted && Strokes.log.length >= 3 && !Store.get('sealHint')) {
+      this.sealHinted = true;
+      Store.set('sealHint', true);
+      UI.toast('左上印章是紙裡的四樣東西，點一下看它在哪', 4800);
+    }
+  },
+
+  /* 先把炭筆、金箔圖層備好，避免下筆時頓一下 */
+  prebuild(m) {
+    const key = MEDIA[m] && MEDIA[m].key;
+    if (!key || key === 'color' || !Engine.parts.length) return;
+    const queue = Engine.parts.slice();
+    const next = () => {          // 每次最多算 8 毫秒就先讓出畫面，大的零件分好幾次完成
+      const p = queue[0];
+      if (!p) return;
+      if (Engine.prepareMedium(p, key, 8)) queue.shift();
+      setTimeout(next, 12);
+    };
+    setTimeout(next, 60);
+  },
+  previewBrush() {
+    View.cursor = { x: DW / 2, y: DH * 0.3, r: Params.radius / View.scale };
+    this.dirty = true;
+    clearTimeout(this.brushTimer);
+    this.brushTimer = setTimeout(() => { if (!Input.active) View.cursor = null; this.dirty = true; }, 900);
+  },
+
+  /* ---- 主迴圈：畫面沒有變化時就不重畫 ---- */
+  loop(t) {
+    requestAnimationFrame(n => this.loop(n));
+    const dt = clamp((t - (this.lastT || t)) / 1000, 0, 0.05);
+    this.lastT = t;
+    if (this.state !== 'play' && this.state !== 'window') return;
+    Input.tick(t, dt);
+    World.update(dt);
+    Ghosts.update(dt);
+    if (View.beacon && (View.beacon.t += dt) > 2.2) { View.beacon = null; this.dirty = true; }
+    if (this.pendingFinish && this.state === 'play' && !Input.active) { this.pendingFinish = false; UI.showFinish(true); }
+    if (this.state === 'window' && WindowMode.asleep) return;
+
+    const tilt = Math.round(World.tilt.x * 60) + ',' + Math.round(World.tilt.y * 60);
+    const changed = this.dirty || Input.active || Ghosts.list.length || World.busy || View.beacon || Engine.version !== this.lastVersion || tilt !== this.lastTilt;
+    if (!changed) return;
+    if (this.state === 'window' && WindowMode.dimmed && (this.skip = !this.skip)) return;   // 調暗時更新減半，省電
+    this.dirty = false; this.lastVersion = Engine.version; this.lastTilt = tilt;
+    const r0 = performance.now();
+    View.render({ reveal: this.reveal });
+    this.renderMs = lerp(this.renderMs || performance.now() - r0, performance.now() - r0, 0.12);
+    const w = this.stamps; w.push(t); if (w.length > 30) w.shift();
+    if (w.length > 8 && t - w[0] < 2000) this.fps = Math.round((w.length - 1) * 1000 / (t - w[0]));   // 只量動起來的時候
+  },
+
+  bindPage() {
+    let timer = 0;
+    const refit = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!this.fit()) return;
+        this.dirty = true;
+        if (this.state === 'ready') View.render();
+        else if (this.state === 'boot') this.paintBlank();
+      }, 140);
+    };
+    window.addEventListener('resize', refit);
+    window.addEventListener('orientationchange', refit);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        Input.cancel();
+        this.saveNow();
+        if (this.state !== 'window' && Sound.ctx) Sound.ctx.suspend();
+      } else {
+        const asleep = this.state === 'window' && WindowMode.asleep;
+        if (Sound.ctx && !asleep) Sound.ctx.resume();
+        if (this.state === 'window' && !asleep) { WindowMode.wake = null; WindowMode.keepAwake(true); }
+        this.dirty = true;
+      }
+    });
+    window.addEventListener('pagehide', () => this.saveNow());
+  },
+};
+
+/* 測試用的把手 */
+window.__zj = { App, Engine, World, Tracker, Strokes, Sound, Haptics, View, Tilt, Input, UI, Panel, Gallery, WindowMode, Params, Store, TARGETS, Ghosts };
+
+App.boot().catch(e => {
+  console.error(e);
+  $('startMsg').textContent = '載入失敗：' + (e && e.message ? e.message : e);
+});
+</script>
+</body>
+</html>
