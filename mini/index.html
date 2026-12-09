@@ -90,6 +90,11 @@ h1,h2,h3{font-weight:700}
 #panel header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:8px 0 6px;background:#f6f1e3}
 #panel h2{font-size:15px}
 #panel h3{font-size:14px;margin:12px 0 4px;padding-top:10px;border-top:1px solid var(--line)}
+#panel h4{font-size:13px;margin:12px 0 2px}
+#panel header h2{margin-right:auto}
+#panelNav{display:flex;gap:4px;margin-right:6px}
+#panelNav .slip,#panel header>.slip{padding-left:8px;padding-right:8px}
+#soundTests{gap:6px}
 .field{display:grid;grid-template-columns:1fr auto;align-items:baseline;padding:3px 0}
 .field output{font-variant-numeric:tabular-nums;color:var(--ink2)}
 .field input{grid-column:1 / -1;width:100%;height:30px;accent-color:var(--seal);touch-action:pan-y}
@@ -164,6 +169,9 @@ h1,h2,h3{font-weight:700}
 #nojs{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:32px;font-size:17px;
   line-height:2;text-align:center;background:var(--washi)}
 
+#sceneRow{max-width:720px;margin:12px auto 0;display:flex;flex-wrap:wrap;gap:8px}
+#sceneRow .slip{flex:1 1 140px;white-space:normal;text-align:center}
+.leaf .tag{display:block;padding:5px 0 0;font-size:12px;letter-spacing:.08em;color:var(--seal)}
 @media (max-width:344px){
   .seal{width:29px;height:35px}
   .seal b{font-size:15px;line-height:32px}
@@ -222,9 +230,22 @@ h1,h2,h3{font-weight:700}
 <div id="toast" role="status" aria-live="polite"></div>
 
 <section id="panel" hidden aria-label="調校面板">
-  <header><h2>⚙️ 調校</h2><button id="panelClose" class="slip">收合</button></header>
+  <header>
+    <h2>⚙️ 調校</h2>
+    <nav id="panelNav" aria-label="跳到段落"><button class="slip" data-go="sliders">手感</button><button class="slip" data-go="secSound">聲音</button><button class="slip" data-go="secCheck">檢核</button></nav>
+    <button id="panelClose" class="slip">收合</button>
+  </header>
   <div id="sliders"></div>
-  <h3>檢核工具</h3>
+  <h3 id="secSound">聲音</h3>
+  <p class="sub">100% 是我量過、調平衡的位置。哪一類太吵，就把那一條往下拉；放開滑桿會播一下那一類的聲音。</p>
+  <div id="mixers"></div>
+  <h4>摩擦聲的音色</h4>
+  <p class="sub">蠟筆、炭筆太沙或太悶，就調這兩條；放開滑桿會播一次蠟筆。顆粒感往左最平滑，往右越接近上一版沙沙的質感。</p>
+  <div id="tones"></div>
+  <h4>逐個試聽</h4>
+  <p class="sub">覺得哪一個煩、太尖或太大聲，記下按鈕上的名字告訴我，我就能對著那一個改。</p>
+  <div class="row start" id="soundTests"></div>
+  <h3 id="secCheck">檢核工具</h3>
   <p id="stats"></p>
   <p class="sub">不用塗滿也能試連鎖：點一樣直接喚醒，順序隨意。</p>
   <div class="row start" id="wakeButtons"></div>
@@ -237,12 +258,13 @@ h1,h2,h3{font-weight:700}
 </section>
 
 <section id="finish" hidden aria-label="完成">
-  <div class="stamp" aria-hidden="true">聽雨</div>
-  <h2>雨夜茶屋醒了</h2>
-  <p>這一張的濃淡，是你一筆一筆拓出來的。</p>
+  <div class="stamp" id="fStamp" aria-hidden="true">聽雨</div>
+  <h2 id="fTitle">雨夜茶屋醒了</h2>
+  <p id="fText">這一張的濃淡，是你一筆一筆拓出來的。</p>
   <div class="row">
     <button id="fSave" class="slip primary">收進畫冊</button>
     <button id="fWindow" class="slip">開小窗聽雨</button>
+    <button id="fNext" class="slip">翻到下一張</button>
     <button id="fStay" class="slip">再看一會</button>
   </div>
 </section>
@@ -250,6 +272,7 @@ h1,h2,h3{font-weight:700}
 <section id="album" hidden aria-label="畫冊">
   <header><h2>畫冊</h2><button id="albumClose" class="slip">回到畫紙</button></header>
   <div id="albumNow"></div>
+  <div id="sceneRow"></div>
   <ul id="albumList"></ul>
   <p class="sub">作品只存在這個瀏覽器裡，清除瀏覽資料時會一起消失。</p>
 </section>
@@ -1473,6 +1496,7 @@ const Engine = {
 
   init(S) {
     this.S = S;
+    this.parts = []; this.byId = {}; this.glints = []; this.damage = null; this.fresh = true; this.wax = null; this.emboss = null; this.ridge = null;
     this.parts = PART_DEFS.map(def => {
       const [x, y, w, h] = def.bbox;
       const p = { def, id: def.id, isStatic: !!def.isStatic, x, y, w, h, pw: Math.ceil(w * S), ph: Math.ceil(h * S),
@@ -1760,7 +1784,7 @@ const Tracker = {
   targets: {}, grid: new Map(),
   init() {
     const probe = get2d(makeCanvas(1, 1));
-    this.grid.clear();
+    this.grid.clear(); this.targets = {};
     for (const id in TARGETS) {
       const T = TARGETS[id], pts = [], [bx, by, bw, bh] = T.box;
       for (let y = by + T.step / 2; y < by + bh; y += T.step)
@@ -1809,7 +1833,7 @@ const Strokes = {
 
   partAt(x, y) {
     const probe = this.probe || (this.probe = get2d(makeCanvas(1, 1)));
-    for (const [id, sil] of [['cat', CAT_SIL], ['lantern', LANTERN_SIL], ['furin', FURIN_SIL], ['wheel', TARGETS.wheel.sil], ['cloud', CLOUD_SIL]]) {
+    for (const [id, sil] of SCENE.partAt()) {
       const [lx, ly] = invXfPoint(Engine.byId[id].xf, x, y);   // 物件在動時，換回它自己的座標
       if (probe.isPointInPath(sil, lx, ly)) return [id, lx, ly];
     }
@@ -1931,16 +1955,30 @@ function makeBloom(id, mix, origin) {
   };
 }
 
-/* ---------- 聲景：全部用 Web Audio 即時合成 ---------- */
+/* ---------- 聲景（上）：音訊鏈、摩擦聲、雨聲與水車 ----------
+   全部用 Web Audio 即時合成。調性固定為 C 大調五聲音階（C D E G A），
+   風鈴、水滴、旋律、和弦都從同一組音裡挑，才不會互相打架。
+   每一類聲音走自己的音量線（fric 摩擦、tick 藏線輕響、rain 雨、water 水車水滴、chime 風鈴、bell 提示音、cat 貓），
+   總出口前有柔化高頻的等化、輕壓縮與限幅，突然的大聲不會刺耳。 */
+const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];   // C5 D5 E5 G5 A5 C6 D6 E6 G6
+const SOUND_GROUPS = ['fric', 'tick', 'rain', 'water', 'chime', 'bell', 'cat'];
+
+/* 摩擦聲的設定：src 是聲音原料；hp／lo／span 決定音色（高通、低通起點、手越快低通開得越多）；
+   grit 是這一種受「顆粒感」旋鈕影響的程度（蠟筆、炭筆各有一份平滑的底和一份粗顆粒的底，旋鈕就是兩者的比例） */
 const FRICTION = {
-  finger:   { src: 'soft',     hp: 140,  lo: 420,  span: 900,  gain: 0.20 },
-  crayon:   { src: 'crayon',   hp: 260,  lo: 700,  span: 3300, gain: 0.55 },
-  charcoal: { src: 'charcoal', hp: 900,  lo: 2200, span: 6200, gain: 0.46 },
-  gold:     { src: 'soft',     hp: 1400, lo: 2600, span: 4200, gain: 0.28 },
+  finger:   { src: 'soft',     hp: 120,  lo: 260,  span: 700,  gain: 0.156 },
+  crayon:   { src: 'crayon',   hp: 420,  lo: 1000, span: 2300, gain: 0.26, grit: 1 },
+  charcoal: { src: 'charcoal', hp: 300,  lo: 800,  span: 2000, gain: 0.207, grit: 1.3 },
+  gold:     { src: 'soft',     hp: 800,  lo: 1300, span: 2200, gain: 0.36 },
 };
+const TIMBRE_DEFAULT = { grain: 0.2, bright: 1 };
 
 const Sound = {
-  ctx: null, muted: false, fricVol: 0.7, rainVol: 0.6, rainLevel: 0, wheelLevel: 0, nodes: null, kind: null, fade: 1,
+  ctx: null, muted: false, fade: 1, nodes: null, kind: null, targets: {}, timer: 0, scheduled: 0,
+  vol: { master: 1, fric: 1, tick: 1, rain: 1, water: 1, chime: 1, bell: 1, cat: 1 },
+  timbre: { ...TIMBRE_DEFAULT },
+  rainLevel: 0, wheelLevel: 0, worldRain: 0, worldWheel: 0, hold: { rain: 0, wheel: 0 }, holdTimers: {},
+  nextSpark: 0, lastRing: -9, lastBar: -1,
 
   unlock() {
     try {
@@ -1962,80 +2000,212 @@ const Sound = {
   },
   gain(v, to) { const g = this.ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; },
   filter(type, f, q, to) { const n = this.ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (to) n.connect(to); return n; },
+  pan(v, to) {
+    const c = this.ctx;
+    if (!c.createStereoPanner) { const g = this.gain(1, to); return g; }
+    const p = c.createStereoPanner(); p.pan.value = v; if (to) p.connect(to); return p;
+  },
   loop(buf, to, offset = 0) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(to); s.start(0, offset); return s; },
 
   build() {
     const c = this.ctx, rng = mulberry32(2024);
-    const comp = c.createDynamicsCompressor();
-    comp.threshold.value = -14; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.2;
-    comp.connect(c.destination);
-    const analyser = c.createAnalyser(); analyser.fftSize = 2048; analyser.connect(comp);
-    const master = this.gain(this.muted ? 0 : 1, analyser);
-    const fx = this.gain(1, master), amb = this.gain(1, master);
 
-    const white = this.buffer(3, d => { for (let i = 0; i < d.length; i++) d[i] = rng() * 2 - 1; });
-    const brown = this.buffer(4, d => { let v = 0; for (let i = 0; i < d.length; i++) { v = (v + (rng() * 2 - 1) * 0.02) / 1.02; d[i] = v * 3.4; } });
-    // 顆粒感：噪音乘上稀疏的「紙齒」包絡
-    const grainy = (every, decay, floor) => this.buffer(2.4, d => {
+    // ---- 出口：柔化高頻 → 輕壓縮 → 限幅 ----
+    const limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -5; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
+    limiter.connect(c.destination);
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 16; comp.ratio.value = 2.4; comp.attack.value = 0.012; comp.release.value = 0.25;
+    comp.connect(limiter);
+    const hs = this.filter('highshelf', 6500, 0.7, comp); hs.gain.value = -5;
+    const pk = this.filter('peaking', 3300, 0.9, hs); pk.gain.value = -2.5;
+    const ls = this.filter('lowshelf', 180, 0.7, pk); ls.gain.value = 1.5;
+    const analyser = c.createAnalyser(); analyser.fftSize = 2048; analyser.connect(ls);
+    const master = this.gain(this.masterTarget(), analyser);
+    const bus = {};
+    for (const k of SOUND_GROUPS) bus[k] = this.gain(this.vol[k], master);
+
+    // ---- 雜訊原料：粉紅雜訊比白雜訊柔和得多，高頻不會嘶嘶刺耳 ----
+    const pinkFill = (d, r = rng) => {
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < d.length; i++) {
+        const w = r() * 2 - 1;
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+        b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+        d[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926;
+      }
+    };
+    const norm = (d, rms) => { let a = 0; for (let i = 0; i < d.length; i++) a += d[i] * d[i]; const k = rms / Math.sqrt(a / d.length); for (let i = 0; i < d.length; i++) d[i] *= k; };
+    const pink = (sec, rms = 0.25) => this.buffer(sec, d => { pinkFill(d); norm(d, rms); });
+    // 顆粒感：雜訊乘上稀疏的「紙齒」包絡
+    // mix：粉紅（溫潤）與白（有沙感）雜訊的比例
+    const grainy = (every, decay, floor, mix, sec = 2.4) => this.buffer(sec, d => {
+      pinkFill(d); norm(d, 0.3);
       let env = 0;
       for (let i = 0; i < d.length; i++) {
         if (rng() < 1 / every) env = 0.35 + rng() * 0.65;
         env *= decay;
-        d[i] = (rng() * 2 - 1) * (floor + env * (1 - floor));
+        d[i] = (d[i] * (1 - mix) + (rng() * 2 - 1) * 0.52 * mix) * (floor + env * (1 - floor));
       }
     });
-    const buffers = { white, brown, crayon: grainy(150, 0.988, 0.2), charcoal: grainy(300, 0.975, 0.1), soft: grainy(40, 0.995, 0.5) };
+    const white = this.buffer(3, d => { for (let i = 0; i < d.length; i++) d[i] = rng() * 2 - 1; });
+    const brown = this.buffer(4, d => { let v = 0; for (let i = 0; i < d.length; i++) { v = (v + (rng() * 2 - 1) * 0.02) / 1.02; d[i] = v * 3.4; } });
+    const buffers = { white, brown, crayon: grainy(150, 0.988, 0.2, 0.3), charcoal: grainy(300, 0.975, 0.1, 0.4), soft: grainy(40, 0.995, 0.5, 0.12) };
+    // 蠟筆、炭筆各有兩份底：粗顆粒的（上面那兩份）和平滑的。
+    // 粗顆粒底的包絡每秒抖 100–300 次，正好落在耳朵覺得「嗡嗡、刺刺、爆爆」的粗糙帶，混在 100–1000Hz 這段主要能量裡就會不悅耳；
+    // 平滑底只有每秒 3–9 次的慢起伏（手勁不均勻的那種），沒有快速抖動。
+    // 顆粒感旋鈕決定兩份的比例；兩份都調成同樣的能量，換比例時音量不會跳。用獨立的亂數，不影響其他聲音
+    const r2 = mulberry32(8128);
+    const silky = (depth, bins, sec = 3.1) => this.buffer(sec, d => {
+      pinkFill(d, r2);
+      const N = d.length, waves = bins.map(k => ({ k, p: r2() * 6.2832, a: 0.55 + r2() * 0.45 })), m = new Float32Array(N);
+      let pk = 0;
+      for (let i = 0; i < N; i++) { let s = 0; for (const w of waves) s += w.a * Math.sin(6.2832 * w.k * i / N + w.p); m[i] = s; pk = Math.max(pk, Math.abs(s)); }
+      for (let i = 0; i < N; i++) d[i] *= 1 + depth * m[i] / pk;   // 起伏頻率是整數／3.1 秒，頭尾剛好接上
+      norm(d, 0.3);
+    });
+    buffers.crayonS = silky(0.22, [9, 14, 21, 29]);
+    buffers.charcoalS = silky(0.3, [7, 13, 19, 31]);
+    norm(buffers.crayon.getChannelData(0), 0.3); norm(buffers.charcoal.getChannelData(0), 0.3);
 
-    const fricGain = this.gain(0, fx);
-    const lp = this.filter('lowpass', 1500, 0.6, fricGain);
-    const hp = this.filter('highpass', 260, 0.5, lp);
+    // ---- 摩擦聲：雜訊 → 高通 → 低通（隨手速打開）→ 壓掉刺耳的 3k ----
+    const fricGain = this.gain(0, bus.fric);
+    const dip = this.filter('peaking', 3200, 0.8, fricGain); dip.gain.value = -5;
+    const lp = this.filter('lowpass', 900, 0.5, dip);
+    const hp = this.filter('highpass', 220, 0.5, lp);
     const pick = {};
     for (const k of ['soft', 'crayon', 'charcoal']) { pick[k] = this.gain(0, hp); this.loop(buffers[k], pick[k], rng()); }
-    const ridgeGain = this.gain(0, fx);
-    const ridgeBP = this.filter('bandpass', 2300, 4.5, ridgeGain);
-    this.loop(buffers.crayon, ridgeBP, 0.7);
+    for (const k of ['crayonS', 'charcoalS']) { pick[k] = this.gain(0, hp); this.loop(buffers[k], pick[k], r2() * 2); }
+    // 摸到藏線時，底下多一層沉沉的磨擦（用平滑底、不用高 Q，免得出現口哨聲或顆粒的嗡嗡）
+    const ridgeGain = this.gain(0, bus.tick);
+    const ridgeBP = this.filter('bandpass', 800, 0.8, ridgeGain);
+    this.loop(buffers.crayonS, ridgeBP, 0.7);
 
-    const rain = this.gain(0, amb);
-    this.loop(white, this.filter('bandpass', 2300, 0.45, this.gain(0.20, rain)), 0.2);
-    this.loop(white, this.filter('highpass', 5200, 0.5, this.filter('lowpass', 9800, 0.5, this.gain(0.075, rain))), 1.4);
-    const rumbleG = this.gain(0.2, rain);
-    this.loop(brown, this.filter('lowpass', 480, 0.4, rumbleG), 0.5);
-    const lfo = c.createOscillator(), lfoAmt = this.gain(0.07);
-    lfo.frequency.value = 0.11; lfo.connect(lfoAmt); lfoAmt.connect(rumbleG.gain); lfo.start();
+    // ---- 雨：左右兩路不同的雜訊（有寬度）＋細碎雨點層＋遠處低鳴，整體慢慢起伏 ----
+    const rain = this.gain(0, bus.rain);
+    const swell = this.gain(1, rain);
+    const lfo1 = c.createOscillator(), lfo1Amt = this.gain(0.07);
+    lfo1.frequency.value = 0.083; lfo1.connect(lfo1Amt); lfo1Amt.connect(swell.gain); lfo1.start();
+    const patter = () => this.buffer(3.2, d => {
+      pinkFill(d); norm(d, 0.3);
+      let env = 0;
+      for (let i = 0; i < d.length; i++) { if (rng() < 1 / 700) env = 0.3 + rng() * 0.7; env *= 0.997; d[i] *= 0.45 + env * 0.55; }
+    });
+    for (const [side, off] of [[-0.65, 0.3], [0.65, 1.7]]) {
+      const p = this.pan(side, swell);
+      this.loop(pink(3.4), this.filter('bandpass', 850, 0.45, this.gain(0.1, p)), off);
+      this.loop(patter(), this.filter('highpass', 1000, 0.5, this.filter('lowpass', 4200, 0.6, this.gain(0.115, p))), off + 0.9);
+      this.loop(white, this.filter('highpass', 4500, 0.5, this.filter('lowpass', 7200, 0.5, this.gain(0.005, p))), off + 0.5);
+    }
+    const rumbleG = this.gain(0.04, swell);
+    this.loop(brown, this.filter('lowpass', 330, 0.4, rumbleG), 0.5);
 
-    const wheel = this.gain(0, amb);
-    const wheelAM = this.gain(0.62, wheel);
-    this.loop(brown, this.filter('lowpass', 1100, 0.5, wheelAM), 1.9);
-    this.loop(white, this.filter('bandpass', 760, 1.6, this.gain(0.22, wheelAM)), 0.9);
-    const slosh = c.createOscillator(), sloshAmt = this.gain(0.36);
-    slosh.frequency.value = 1.5; slosh.connect(sloshAmt); sloshAmt.connect(wheelAM.gain); slosh.start();
+    // ---- 水車：水流過木板的沙沙聲，快慢不規則地起伏 ----
+    const wheel = this.gain(0, bus.water);
+    const wheelAM = this.gain(0.7, wheel);
+    this.loop(pink(3.6), this.filter('bandpass', 560, 0.6, this.gain(0.13, wheelAM)), 1.9);
+    this.loop(pink(2.8), this.filter('highpass', 1000, 0.5, this.filter('lowpass', 2300, 0.6, this.gain(0.028, wheelAM))), 0.9);
+    for (const [hz, amt] of [[1.31, 0.17], [0.57, 0.12]]) {
+      const l = c.createOscillator(), a = this.gain(amt);
+      l.frequency.value = hz; l.connect(a); a.connect(wheelAM.gain); l.start();
+    }
 
-    this.nodes = { master, fx, amb, analyser, buffers, fricGain, lp, hp, pick, ridgeGain, ridgeBP, rain, wheel };
+    this.nodes = { master, bus, analyser, buffers, fricGain, lp, hp, pick, ridgeGain, ridgeBP, rain, wheel };
     this.timer = setInterval(() => this.drops(), 90);
     this.scheduled = 0;
+    this.ensureScene();
   },
 
-  setMuted(m) { this.muted = m; if (this.nodes) this.nodes.master.gain.setTargetAtTime(m ? 0 : this.fade, this.ctx.currentTime, 0.05); },
-  setFade(v) { this.fade = v; if (this.nodes && !this.muted) this.nodes.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.25); },
+  /* ---- 音量 ---- */
+  masterTarget() { return this.muted ? 0 : this.fade * this.vol.master; },
+  setMuted(m) { this.muted = m; this.applyMaster(0.05); },
+  setFade(v) { this.fade = v; this.applyMaster(0.25); },
+  setVol(group, v) {
+    this.vol[group] = v;
+    if (!this.nodes) return;
+    if (group === 'master') this.applyMaster(0.05);
+    else this.nodes.bus[group].gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+  },
+  applyMaster(tau) { if (this.nodes) this.nodes.master.gain.setTargetAtTime(this.masterTarget(), this.ctx.currentTime, tau); },
 
+  /* ---- 摩擦：手越快越亮越大聲，但上限壓得很低，不會嘶嘶刺耳 ---- */
   friction(speed, kind, ridge) {
     if (!this.ready) return;
     const n = this.nodes, t = this.ctx.currentTime, f = FRICTION[kind] || FRICTION.crayon;
     if (this.kind !== kind) {
-      for (const k in n.pick) n.pick[k].gain.setTargetAtTime(k === f.src ? 1 : 0, t, 0.02);
-      n.hp.frequency.setTargetAtTime(f.hp, t, 0.02);
       this.kind = kind;
+      this.mixPick(t, 0.02);
+      n.hp.frequency.setTargetAtTime(f.hp, t, 0.02);
     }
     const v = speed > 14 ? clamp(speed / 1500, 0, 1) : 0;
-    const g = v ? (0.12 + 0.88 * Math.pow(v, 0.62)) * f.gain * this.fricVol : 0;
-    n.fricGain.gain.setTargetAtTime(g, t, v ? 0.03 : 0.045);
-    n.lp.frequency.setTargetAtTime(f.lo + f.span * Math.pow(v, 0.8) + ridge * 900, t, 0.035);
-    n.ridgeGain.gain.setTargetAtTime(v && ridge > 0.2 ? ridge * (0.18 + 0.42 * v) * this.fricVol : 0, t, 0.018);
-    n.ridgeBP.frequency.setTargetAtTime(1800 + v * 1500, t, 0.03);
-    if (kind === 'gold' && v && Math.random() < v * 0.28) this.tone(3600 + Math.random() * 3200, 0.012 * this.fricVol, 0.002, 0.16);
+    const g = v ? (0.14 + 0.86 * Math.pow(v, 0.7)) * f.gain : 0;
+    n.fricGain.gain.setTargetAtTime(g, t, v ? 0.035 : 0.06);
+    n.lp.frequency.setTargetAtTime((f.lo + f.span * Math.pow(v, 0.8) + ridge * 400) * this.timbre.bright, t, 0.05);
+    n.ridgeGain.gain.setTargetAtTime(v && ridge > 0.2 ? ridge * (0.04 + 0.08 * v) : 0, t, 0.04);
+    n.ridgeBP.frequency.setTargetAtTime(700 + v * 500, t, 0.05);
+    if (kind === 'gold' && v > 0.15 && t >= this.nextSpark) {     // 金粉閃一下：音高取五聲音階，不再是隨機的叮
+      this.nextSpark = t + 0.22 + Math.random() * 0.5;
+      const f0 = PENTA[5 + Math.floor(Math.random() * 4)] * (Math.random() < 0.4 ? 2 : 1);
+      this.tone(f0, 0.01, 0.003, 0.3, { bus: n.bus.fric, pan: Math.random() * 0.8 - 0.4 });
+    }
   },
   silence() { if (this.ready) this.friction(0, this.kind || 'crayon', 0); },
 
+  /* 摩擦聲的兩個旋鈕（調校面板）：grain 顆粒感 0–1（蠟筆、炭筆平滑底與粗顆粒底的比例）、bright 亮度（低通起點的倍率）。
+     改了馬上生效；指尖與金箔沒有顆粒底，只受亮度影響 */
+  setTimbre(grain, bright) {
+    this.timbre.grain = clamp(grain, 0, 1);
+    this.timbre.bright = clamp(bright, 0.4, 1.6);
+    if (this.nodes && this.kind) this.mixPick(this.ctx.currentTime, 0.05);
+  },
+  mixPick(t, tau) {
+    const n = this.nodes, f = FRICTION[this.kind] || FRICTION.crayon, g = clamp(this.timbre.grain * (f.grit || 0), 0, 1);
+    for (const k in n.pick) {
+      const v = k === f.src ? (f.grit ? Math.sqrt(g) : 1) : k === f.src + 'S' ? Math.sqrt(1 - g) : 0;   // 等功率交叉：總能量不變
+      n.pick[k].gain.setTargetAtTime(v, t, tau);
+    }
+  },
+
+  /* ---- 雨與水車：由 World 每幀告知強度；試聽時可「按住」一段時間 ---- */
+  setRain(v) { this.worldRain = v; this.rainLevel = Math.max(v, this.hold.rain); this.ramp(this.amb.a, this.rainLevel, 0.5); },
+  setWheel(v) { this.worldWheel = v; this.wheelLevel = Math.max(v, this.hold.wheel); this.ramp(this.amb.b, this.wheelLevel, 0.4); },
+  holdFor(name, level, sec) {
+    this.hold[name] = level; this.setRain(this.worldRain); this.setWheel(this.worldWheel);
+    clearTimeout(this.holdTimers[name]);
+    this.holdTimers[name] = setTimeout(() => { this.hold[name] = 0; this.setRain(this.worldRain); this.setWheel(this.worldWheel); }, sec * 1000);
+  },
+  ramp(name, to, tau) {   // 每幀都會呼叫，數值有變才排程
+    if (!this.nodes || !this.nodes[name] || (this.targets[name] !== undefined && Math.abs(this.targets[name] - to) < 0.003)) return;
+    this.targets[name] = to;
+    this.nodes[name].gain.setTargetAtTime(to, this.ctx.currentTime, tau);
+  },
+
+  /* 零星雨點：排程到音訊時鐘上。多數是不帶音高的輕輕一拍，偶爾一聲五聲音階的瓦片輕響或水窪「噗」 */
+  drops() {
+    if (!this.ready || this.rainLevel < 0.05 || this.muted) return;
+    if (this.scene === 'snow') { this.flakes(); return; }
+    const now = this.ctx.currentTime, ahead = document.hidden ? 1.2 : 0.18, lvl = this.rainLevel, bus = this.nodes.bus.rain;
+    let t = Math.max(this.scheduled, now);
+    while (t < now + ahead) {
+      const delay = t - now, pan = Math.random() * 1.6 - 0.8, r = Math.random();
+      if (r < 0.74) this.burst(1400 + Math.random() * 1800, 1, (0.007 + Math.random() * 0.018) * lvl, 0.018 + Math.random() * 0.014, { delay, pan, bus });
+      else if (r < 0.93) { const f = PENTA[Math.floor(Math.random() * 6)]; this.tone(f, (0.004 + Math.random() * 0.008) * lvl, 0.003, 0.14 + Math.random() * 0.12, { delay, pan, bus }); }
+      else { const f = 260 + Math.random() * 160; this.tone(f, 0.012 * lvl, 0.004, 0.09, { to: f * 1.35, glide: 0.07, delay, pan, bus }); }
+      t += 0.03 + Math.random() * 0.1;
+    }
+    this.scheduled = t;
+  },
+
+  level() {   // 檢測輸出音量（調校面板與測試用）
+    if (!this.nodes) return 0;
+    const a = this.nodes.analyser, d = new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(d);
+    return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length);
+  },
+};
+
+/* ---------- 聲景（下）：一次性的聲音（藏線輕響、水滴、風鈴、旋律、貓）與試聽 ---------- */
+Object.assign(Sound, {
   tone(freq, amp, attack, decay, o = {}) {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime + (o.delay || 0), osc = c.createOscillator(), g = this.gain(0);
@@ -2048,101 +2218,286 @@ const Sound = {
     osc.connect(g);
     let out = g;
     if (o.pan !== undefined && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = o.pan; g.connect(p); out = p; }
-    out.connect(o.bus || this.nodes.fx);
+    out.connect(o.bus || this.nodes.bus.bell);
     osc.start(t); osc.stop(t + attack + decay + 0.05);
   },
   burst(freq, q, amp, decay, o = {}) {
     if (!this.ready) return;
-    const c = this.ctx, t = c.currentTime + (o.delay || 0), s = c.createBufferSource(), g = this.gain(0, o.bus || this.nodes.fx);
-    const f = this.filter(o.type || 'bandpass', freq, q, g);
+    const c = this.ctx, t = c.currentTime + (o.delay || 0), s = c.createBufferSource();
+    let dest = o.bus || this.nodes.bus.bell;
+    if (o.pan !== undefined && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = o.pan; p.connect(dest); dest = p; }
+    const g = this.gain(0, dest), f = this.filter(o.type || 'bandpass', freq, q, g), at = o.attack || 0.002;
     s.buffer = this.nodes.buffers.white; s.loop = true; s.connect(f);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(amp, t + (o.attack || 0.002));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + (o.attack || 0.002) + decay);
+    g.gain.linearRampToValueAtTime(amp, t + at);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + at + decay);
     if (o.sweep) f.frequency.exponentialRampToValueAtTime(o.sweep, t + decay);
-    s.start(t, Math.random() * 2); s.stop(t + decay + (o.attack || 0) + 0.05);
+    s.start(t, Math.random() * 2); s.stop(t + decay + at + 0.05);
   },
 
-  /* 指尖碰到紙下的線 */
+  /* 指尖掃過紙下凸起的線：一聲很輕、很悶的「噗」，像指腹在紙面上輕輕一頂。
+     只用跟摩擦聲同一類的柔軟雜訊（沒有音高、沒有高頻的喀聲），聽起來是摩擦裡的一個小起伏，而不是另一個樂器在響 */
   ridgeTick(strength) {
-    const v = this.fricVol;
-    this.burst(2100 + Math.random() * 900, 3.5, 0.34 * strength * v, 0.028);
-    this.tone(330 + Math.random() * 60, 0.055 * strength * v, 0.002, 0.05);
-  },
-
-  setRain(v) { this.rainLevel = v; this.ramp('rain', v * this.rainVol * 1.25, 0.5); },
-  setWheel(v) { this.wheelLevel = v; this.ramp('wheel', v * this.rainVol * 0.34, 0.4); },
-  targets: {},
-  ramp(name, to, tau) {   // 每幀都會呼叫，數值有變才排程
-    if (!this.nodes || (this.targets[name] !== undefined && Math.abs(this.targets[name] - to) < 0.003)) return;
-    this.targets[name] = to;
-    this.nodes[name].gain.setTargetAtTime(to, this.ctx.currentTime, tau);
-  },
-
-  /* 零星雨滴：排程到音訊時鐘上 */
-  drops() {
-    if (!this.ready || this.rainLevel < 0.05 || this.muted) return;
-    const now = this.ctx.currentTime, window_ = document.hidden ? 1.2 : 0.18;
-    let t = Math.max(this.scheduled, now);
-    while (t < now + window_) {
-      const delay = t - now, pan = Math.random() * 1.6 - 0.8, vol = this.rainVol * this.rainLevel;
-      if (Math.random() < 0.68) this.burst(2600 + Math.random() * 3800, 7, (0.025 + Math.random() * 0.07) * vol, 0.022, { delay, bus: this.nodes.amb });
-      else { const f = 620 + Math.random() * 900; this.tone(f, (0.012 + Math.random() * 0.028) * vol, 0.003, 0.07, { to: f * 1.75, glide: 0.06, delay, pan, bus: this.nodes.amb }); }
-      t += 0.025 + Math.random() * 0.11;
-    }
-    this.scheduled = t;
-  },
-  plip(strength = 1) {
-    const f = 500 + Math.random() * 420;
-    this.tone(f, 0.07 * strength * this.rainVol, 0.003, 0.11, { to: f * 1.9, glide: 0.08, pan: -0.35, bus: this.nodes && this.nodes.amb });
-  },
-  knock() {
     if (!this.ready) return;
-    this.tone(176 + Math.random() * 26, 0.075 * this.rainVol, 0.002, 0.12, { to: 112, pan: -0.5, bus: this.nodes.amb });
-    this.burst(720, 1.4, 0.035 * this.rainVol, 0.04, { bus: this.nodes.amb });
+    const s = clamp(strength, 0.2, 1);
+    this.burst(760 + Math.random() * 140, 0.7, 0.065 * s, 0.05, { type: 'lowpass', attack: 0.005, bus: this.nodes.bus.tick });
   },
+
+  /* 簷下的水滴落進水池：音高取五聲音階 */
+  plip(strength = 1) {
+    if (!this.ready) return;
+    const f = PENTA[Math.floor(Math.random() * 5)];
+    this.tone(f, 0.035 * strength, 0.004, 0.16, { to: f * 1.25, glide: 0.1, pan: -0.3, bus: this.nodes.bus.water });
+  },
+  knock() {   // 水車的木板劃過水面
+    if (!this.ready) return;
+    const bus = this.nodes.bus.water;
+    this.tone(165 + Math.random() * 20, 0.032, 0.003, 0.14, { to: 105, pan: -0.5, bus });
+    this.tone(330, 0.012, 0.003, 0.08, { to: 220, pan: -0.5, bus });
+    this.burst(650, 1, 0.014, 0.05, { pan: -0.5, bus });
+  },
+
+  /* 風鈴：每次敲響五聲音階裡的一根金屬管（不連續重複同一根），泛音依金屬管的比例，高音衰減得快；
+     太密集的敲擊會被略過，不會「叮叮叮」連發 */
   chime(strength = 1) {
-    const f = 2050 * (1 + (Math.random() - 0.5) * 0.035), a = 0.085 * clamp(strength, 0.15, 1) * (0.4 + this.rainVol);
-    [[1, 1, 2.6], [1.0038, 0.55, 2.2], [2.41, 0.42, 1.5], [3.89, 0.22, 0.85], [5.43, 0.1, 0.45]].forEach(([r, k, d]) => this.tone(f * r, a * k, 0.002, d, { pan: 0.28 }));
-    this.burst(7600, 5, a * 0.5, 0.02);
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastRing < 0.32) return;
+    this.lastRing = now;
+    const s = clamp(strength, 0.15, 1), bus = this.nodes.bus.chime;
+    const bar = () => { let i; do { i = Math.floor(Math.random() * PENTA.length); } while (i === this.lastBar); this.lastBar = i; return PENTA[i]; };
+    const strike = (f, a, delay, pan) => {
+      const d = clamp(2.6 - Math.log2(f / 523) * 0.9, 0.9, 2.6);
+      [[1, 1, d], [2.756, 0.22, d * 0.45], [5.404, 0.06, d * 0.2]].forEach(([r, k, dd]) => { if (f * r < 6000) this.tone(f * r, a * k, 0.002, dd, { delay, pan, bus }); });
+      this.burst(1700, 0.7, a * 0.35, 0.012, { delay, type: 'lowpass', bus });
+    };
+    const a = 0.062 * s;
+    strike(bar(), a, 0, 0.25);
+    if (s > 0.65 && Math.random() < 0.6) strike(bar(), a * 0.6, 0.07 + Math.random() * 0.08, -0.25);   // 風大時兩根管子一起響
   },
-  melody(notes, gap = 0.11, amp = 0.09) {
+
+  /* 甦醒的三四個音：同一組五聲音階，八度泛音取整數倍，不會有拍音 */
+  melody(notes, gap = 0.12, amp = 0.036) {
+    if (!this.ready) return;
+    const bus = this.nodes.bus.bell;
     notes.forEach((f, i) => {
-      this.tone(f, amp, 0.012, 1.5, { delay: i * gap });
-      this.tone(f * 2.001, amp * 0.22, 0.008, 0.7, { delay: i * gap });
+      this.tone(f, amp, 0.01, 1.3, { delay: i * gap, bus });
+      this.tone(f * 2, amp * 0.18, 0.008, 0.55, { delay: i * gap, bus });
     });
   },
-  ignite() {
-    this.burst(220, 0.7, 0.2, 1.3, { type: 'lowpass', attack: 0.3, sweep: 1500 });
-    [196, 293.66, 392, 493.88].forEach((f, i) => this.tone(f, 0.055, 0.5, 3.2, { delay: i * 0.07 }));
+  ignite() {   // 燈籠亮起：一口暖暖的氣，加上 C 大調的低音和弦
+    if (!this.ready) return;
+    const bus = this.nodes.bus.bell;
+    this.burst(200, 0.6, 0.043, 1.4, { type: 'lowpass', attack: 0.35, sweep: 1100, bus });
+    [130.81, 196, 261.63, 329.63].forEach((f, i) => this.tone(f, 0.017, 0.5, 3.2, { delay: i * 0.08, bus }));
   },
-  finale() { [261.63, 329.63, 392, 523.25, 659.25].forEach((f, i) => this.tone(f, 0.04, 1.4, 4.6, { delay: i * 0.22, type: i < 3 ? 'triangle' : 'sine' })); },
+  finale() {   // 雨夜茶屋醒了：慢慢展開的和弦
+    if (!this.ready) return;
+    const bus = this.nodes.bus.bell;
+    [261.63, 329.63, 392, 523.25, 659.25].forEach((f, i) => this.tone(f, 0.0145, 1.4, 4.6, { delay: i * 0.22, type: i < 3 ? 'triangle' : 'sine', bus }));
+  },
+
   mew() {
     if (!this.ready) return;
-    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = this.gain(0, this.nodes.fx);
-    const f = this.filter('bandpass', 1150, 2.4, g);
+    const c = this.ctx, t = c.currentTime, g = this.gain(0, this.nodes.bus.cat);
+    const lp = this.filter('lowpass', 2400, 0.6, g), fm = this.filter('bandpass', 1000, 1.1, lp), o = c.createOscillator();
     o.type = 'sawtooth';
-    o.frequency.setValueAtTime(560, t); o.frequency.linearRampToValueAtTime(830, t + 0.14); o.frequency.exponentialRampToValueAtTime(500, t + 0.52);
-    f.frequency.setValueAtTime(1700, t); f.frequency.exponentialRampToValueAtTime(850, t + 0.5);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.14, t + 0.07); g.gain.setTargetAtTime(0, t + 0.34, 0.07);
-    o.connect(f); o.start(t); o.stop(t + 0.8);
+    o.frequency.setValueAtTime(470, t); o.frequency.linearRampToValueAtTime(700, t + 0.15); o.frequency.exponentialRampToValueAtTime(430, t + 0.55);
+    fm.frequency.setValueAtTime(1500, t); fm.frequency.exponentialRampToValueAtTime(800, t + 0.5);
+    const v = c.createOscillator(), va = this.gain(7);   // 一點點顫音
+    v.frequency.value = 5.5; v.connect(va); va.connect(o.frequency); v.start(t); v.stop(t + 0.8);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.08); g.gain.setTargetAtTime(0, t + 0.32, 0.09);
+    o.connect(fm); o.start(t); o.stop(t + 0.8);
   },
-  purr(dur = 2.4) {
+
+  /* ---- 試聽（調校面板用）：每一種聲音單獨放一次，方便指出哪一個還不順耳 ---- */
+  swipe(kind) {   // 模擬一次來回塗抹：速度由慢到快再慢下來
+    clearInterval(this.swipeTimer);
+    const t0 = performance.now();
+    this.swipeTimer = setInterval(() => {
+      const x = (performance.now() - t0) / 1800;
+      if (x >= 1) { clearInterval(this.swipeTimer); this.silence(); return; }
+      this.friction(260 + 900 * Math.sin(Math.PI * x), kind, 0);
+    }, 16);
+  },
+  preview(name) {
+    this.unlock();
+    const later = (ms, fn) => setTimeout(fn, ms);
+    const go = () => {
+      if (name in FRICTION) return this.swipe(name);
+      switch (name) {
+        case 'ridge': [0, 220, 440, 660].forEach(ms => later(ms, () => this.ridgeTick(0.8))); break;
+        case 'rain': this.holdFor('rain', 1, 4); break;
+        case 'wheel': this.holdFor('wheel', 1, 3.6); [300, 1500, 2700].forEach(ms => later(ms, () => this.knock())); break;
+        case 'drip': [0, 700, 1500, 2100].forEach(ms => later(ms, () => this.plip(0.9))); break;
+        case 'chime': this.chime(1); later(1500, () => this.chime(0.6)); break;
+        case 'bell': this.melody(SCENE.melody.lantern); break;
+        case 'ignite': this.ignite(); break;
+        case 'finale': this.finale(); break;
+        case 'mew': this.mew(); break;
+        case 'snow': this.holdFor('rain', 1, 6); break;
+        case 'snowWater': [0, 380, 820, 1150, 1700, 2150].forEach(ms => later(ms, () => this.snowLand('water', 1.2))); break;
+        case 'snowRoof': this.snowLand('roof', 1.2); later(900, () => this.snowLand('roof', 1)); later(1900, () => this.snowLand('slide', 1.2)); break;
+        case 'snowGround': [0, 450, 1000, 1500, 2200].forEach(ms => later(ms, () => this.snowLand('ground', 1.2))); break;
+        case 'snowBoat': [0, 600, 1300].forEach(ms => later(ms, () => this.snowLand('boat', 1.2))); [300, 950, 1700, 2100].forEach(ms => later(ms, () => this.snowLand('ice', 1.2))); break;
+        case 'river': this.holdFor('wheel', 1, 3.6); [200, 1900].forEach(ms => later(ms, () => this.creak(0.8))); break;
+        case 'tinkle': this.tinkle(1); later(1100, () => this.tinkle(0.7)); break;
+        case 'creak': this.creak(1); later(1700, () => this.creak(0.7)); break;
+        case 'sparkle': this.sparkle(1.8); later(1000, () => this.sparkle(1.5)); later(2100, () => this.sparkle(1.5)); break;
+        case 'fox': this.fox(); break;
+      }
+    };
+    if (this.ready) go(); else later(150, go);   // 剛解鎖時，等音訊啟動
+  },
+});
+
+/* ---------- 聲景（雪夜渡口）：落雪的靜、雪落各處的輕響、流水、冰晶、船身、狐狸 ----------
+   雪很安靜：底下只留一層很慢很輕的風息，沒有雨那種持續的沙沙；
+   真正讓人聽見「在下雪」的，是雪落在水面、屋簷、雪地、船篷、浮冰上，一聲一聲稀稀落落的輕響。
+   全部用純音與低通雜訊，不用鋸齒波，免得刺耳。 */
+Object.assign(Sound, {
+  scene: 'tea', amb: { a: 'rain', b: 'wheel' }, nextFlake: 0,
+
+  useScene(id) {
+    this.scene = id;
+    this.amb = id === 'snow' ? { a: 'snow', b: 'river' } : { a: 'rain', b: 'wheel' };
+    this.targets = {}; this.rainLevel = this.wheelLevel = this.worldRain = this.worldWheel = 0;
+    this.hold = { rain: 0, wheel: 0 };
+    if (!this.nodes) return;
+    for (const k of ['rain', 'wheel', 'snow', 'river']) if (this.nodes[k]) this.nodes[k].gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
+    this.ensureScene();
+  },
+  ensureScene() { if (this.nodes && this.scene === 'snow' && !this.nodes.snow) this.buildSnow(); },
+
+  buildSnow() {
+    const c = this.ctx, n = this.nodes, bus = n.bus, rng = mulberry32(5150);
+    const pinkBuf = (sec, rms) => this.buffer(sec, d => {
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < d.length; i++) {
+        const w = rng() * 2 - 1;
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+        b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+        d[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926;
+      }
+      let a = 0; for (let i = 0; i < d.length; i++) a += d[i] * d[i];
+      const k = rms / Math.sqrt(a / d.length); for (let i = 0; i < d.length; i++) d[i] *= k;
+    });
+    const lfo = (hz, amt, param) => { const o = c.createOscillator(), g = this.gain(amt); o.frequency.value = hz; o.connect(g); g.connect(param); o.start(); };
+
+    // 落雪的底：只是一口很慢的風息（窄頻、緩緩起伏），不是雨那樣寬寬的沙沙
+    const snow = this.gain(0, bus.rain), breath = this.gain(1, snow);
+    lfo(0.052, 0.3, breath.gain);
+    for (const [side, off, f0, q, g0, hz] of [[-0.4, 0.4, 340, 1.0, 0.0675, 0.047], [0.45, 1.9, 560, 1.2, 0.04, 0.071]]) {
+      const p = this.pan(side, breath), bp = this.filter('bandpass', f0, q, this.gain(g0, p));
+      this.loop(pinkBuf(3.6, 0.25), bp, off);
+      lfo(hz, f0 * 0.22, bp.frequency);
+    }
+    this.loop(n.buffers.brown, this.filter('lowpass', 150, 0.4, this.gain(0.016, breath)), 1.1);
+
+    // 河水：薄冰下的水一下一下輕輕拍岸（起伏拉大一點，才不會變成一直沙沙）
+    const river = this.gain(0, bus.water), lap = this.gain(0.5, river);
+    this.loop(pinkBuf(3.2, 0.25), this.filter('bandpass', 620, 0.8, this.gain(0.12, lap)), 0.6);
+    this.loop(pinkBuf(2.7, 0.25), this.filter('bandpass', 1350, 0.9, this.gain(0.04, lap)), 1.2);
+    this.loop(n.buffers.brown, this.filter('lowpass', 170, 0.4, this.gain(0.022, river)), 0.3);
+    lfo(0.21, 0.2, lap.gain); lfo(0.087, 0.15, lap.gain); lfo(0.43, 0.08, lap.gain);
+    n.snow = snow; n.river = river;
+  },
+
+  /* 落雪時，稀稀落落地排進雪落各處的輕響（水面的那一種，由畫面上真的落進水裡的雪片帶出來） */
+  flakes() {
+    const now = this.ctx.currentTime, ahead = document.hidden ? 1.2 : 0.18, lvl = this.rainLevel;
+    if (this.nextFlake < now - 1) this.nextFlake = now;
+    const boat = typeof World !== 'undefined' && World.awake && World.awake.boat;
+    const gust = 0.55 + 0.45 * Math.pow(Math.sin(now * 0.29 + 1.1), 2);   // 一陣疏一陣密
+    while (this.nextFlake < now + ahead) {
+      const w = [['ground', 0.4], ['roof', 0.22], ['ice', 0.2], ['boat', boat ? 0.16 : 0], ['slide', 0.05]];
+      let x = Math.random() * w.reduce((a, b) => a + b[1], 0), kind = 'ground';
+      for (const [k, v] of w) { if ((x -= v) < 0) { kind = k; break; } }
+      this.snowLand(kind, 0.7 + 0.3 * lvl, { delay: Math.max(0, this.nextFlake - now) });
+      this.nextFlake += -Math.log(1 - Math.random()) / (1.2 * lvl * gust + 0.05);
+    }
+  },
+  /* 雪落在各處：雪很輕，每一種都只是一聲很小、很悶的輕響（低通雜訊加一點低音），
+     沒有雨滴那種清脆的點點聲；落在哪，就從哪個方位、用那種材質的聲音響起。 */
+  snowLand(kind, s = 1, o = {}) {
     if (!this.ready) return;
-    const c = this.ctx, t = c.currentTime + 0.55, s = c.createBufferSource(), env = this.gain(0, this.nodes.fx), am = this.gain(0.5, env);
-    const f = this.filter('lowpass', 210, 0.8, am), l = c.createOscillator(), amt = this.gain(0.5);
-    s.buffer = this.nodes.buffers.brown; s.loop = true; s.connect(f);
-    l.frequency.value = 25; l.connect(amt); amt.connect(am.gain);
-    env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(0.5, t + 0.4); env.gain.setTargetAtTime(0, t + dur - 0.6, 0.2);
-    s.start(t); l.start(t); s.stop(t + dur + 0.4); l.stop(t + dur + 0.4);
+    const bus = this.nodes.bus.rain, r = Math.random, delay = o.delay || 0;
+    const at = (center, wide) => (o.pan !== undefined ? o.pan : clamp(center + (r() - 0.5) * wide, -0.9, 0.9));
+    switch (kind) {
+      case 'water': {   // 融進水面：一聲小小的「噗」，有時只剩一點濕濕的氣聲
+        const pan = at(0.2, 1.4);
+        if (r() < 0.6) { const f = 520 + r() * 300; this.tone(f, 0.0158 * s, 0.007, 0.08, { to: f * 1.2, glide: 0.06, delay, pan, bus }); }
+        this.burst(1250 + r() * 600, 0.8, 0.053 * s, 0.07, { attack: 0.012, delay, pan, bus });
+        break;
+      }
+      case 'roof': {    // 落在屋瓦上：悶悶的「噗」
+        const pan = at(-0.55, 0.25);
+        this.burst(420 + r() * 120, 0.7, 0.21 * s, 0.15, { type: 'lowpass', attack: 0.014, delay, pan, bus });
+        this.tone(118 + r() * 14, 0.0104 * s, 0.012, 0.18, { to: 84, delay, pan, bus });
+        this.burst(1100 + r() * 300, 0.6, 0.03 * s, 0.2, { attack: 0.025, delay, pan, bus });   // 一點點粉雪散開的氣聲
+        break;
+      }
+      case 'slide': {   // 屋簷上的雪塊慢慢滑下來，最後「噗」地掉在地上
+        const pan = at(-0.55, 0.12);
+        this.burst(620, 0.7, 0.07 * s, 0.42, { attack: 0.22, sweep: 300, delay, pan, bus });
+        this.burst(380, 0.7, 0.3 * s, 0.2, { type: 'lowpass', attack: 0.014, delay: delay + 0.66, pan, bus });
+        this.tone(96, 0.016 * s, 0.014, 0.22, { to: 70, delay: delay + 0.66, pan, bus });
+        this.burst(1300, 0.6, 0.045 * s, 0.3, { attack: 0.03, delay: delay + 0.66, pan, bus });
+        break;
+      }
+      case 'ground': {  // 落在雪地上：軟軟的一點點悶聲
+        const pan = at(0, 1.7);
+        this.burst(380 + r() * 130, 0.6, 0.24 * s, 0.1, { type: 'lowpass', attack: 0.01, delay, pan, bus });
+        break;
+      }
+      case 'boat': {    // 落在船篷上：竹木的一聲輕「叩」
+        const pan = at(0.25, 0.2);
+        this.tone(186 + r() * 20, 0.03 * s, 0.005, 0.1, { to: 138, type: 'triangle', delay, pan, bus });
+        this.burst(700 + r() * 120, 1.1, 0.114 * s, 0.05, { attack: 0.004, delay, pan, bus });
+        break;
+      }
+      case 'ice': {     // 落在浮冰上：很短很小的一點「滴」
+        const pan = at(0.55, 0.5), f = [1568, 1760, 2093, 2349][Math.floor(r() * 4)];
+        this.tone(f, 0.0147 * s, 0.002, 0.07, { delay, pan, bus });
+        break;
+      }
+    }
   },
-  level() {   // 檢測輸出音量（調校面板與測試用）
-    if (!this.nodes) return 0;
-    const a = this.nodes.analyser, d = new Float32Array(a.fftSize);
-    a.getFloatTimeDomainData(d);
-    return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length);
+  sparkle(s = 1) {
+    if (!this.ready) return;
+    const bus = this.nodes.bus.chime, f = PENTA[5 + Math.floor(Math.random() * 4)], pan = Math.random() * 1.2 - 0.6;
+    this.tone(f, 0.016 * s, 0.003, 1.6, { bus, pan });
+    this.tone(f * 2, 0.004 * s, 0.002, 0.6, { bus, pan });
+    if (Math.random() < 0.45) this.tone(PENTA[5 + Math.floor(Math.random() * 4)], 0.01 * s, 0.003, 1.2, { delay: 0.12, bus, pan: -pan });
   },
-};
+  /* 冰柱斷落：幾顆小冰晶叮地碎進水裡 */
+  tinkle(s = 1) {
+    if (!this.ready) return;
+    const bus = this.nodes.bus.chime;
+    [0, 0.07, 0.15].forEach((d, i) => this.tone(PENTA[6 + ((i * 2 + Math.floor(Math.random() * 3)) % 3)], 0.02 * s, 0.002, 0.7, { delay: d, bus, pan: (i - 1) * 0.3 }));
+    this.burst(2600, 0.7, 0.02 * s, 0.05, { type: 'lowpass', bus: this.nodes.bus.water });
+    this.plip(0.9 * s);
+  },
+  /* 船身吱嘎：低低的木頭聲，沒有鋸齒波，不會尖 */
+  creak(s = 1) {
+    if (!this.ready) return;
+    const bus = this.nodes.bus.water;
+    this.tone(196, 0.035 * s, 0.012, 0.22, { to: 140, type: 'triangle', pan: -0.3, bus });
+    this.burst(520, 2.2, 0.05 * s, 0.4, { sweep: 300, attack: 0.1, pan: -0.3, bus });
+    this.tone(330, 0.014 * s, 0.01, 0.16, { to: 240, delay: 0.14, type: 'triangle', pan: -0.3, bus });
+  },
+  fox() {   // 兩聲輕輕的「啾」：三角波加低通，沒有低吼
+    if (!this.ready) return;
+    const c = this.ctx, t0 = c.currentTime, bus = this.nodes.bus.cat;
+    const call = (t, f0, f1, f2, amp) => {
+      const o = c.createOscillator(), g = this.gain(0), lp = this.filter('lowpass', 2600, 0.5, g);
+      o.type = 'triangle'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.1); o.frequency.exponentialRampToValueAtTime(f2, t + 0.3);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      g.connect(bus); o.connect(lp); o.start(t); o.stop(t + 0.4);
+    };
+    call(t0, 760, 1180, 900, 0.045); call(t0 + 0.36, 700, 1060, 800, 0.032);
+  },
+});
 
 /* ---------- 震動（只當點綴，沒有也能玩） ---------- */
 const Haptics = {
@@ -2180,7 +2535,7 @@ const World = {
   hooks: {}, calm: false,
   reset() {
     this.gen = (this.gen || 0) + 1;
-    this.awake = { cloud: false, eaves: false, wheel: false, lantern: false, cat: false };
+    this.awake = Object.fromEntries(AWAKE_IDS.map(id => [id, false]));
     this.since = {}; this.blooms = []; this.t = 0;
     this.link = { rain: 0, flow: 0, spin: 0, light: 0 };
     this.on = { rain: false, flow: false, spin: false, light: false };
@@ -2193,7 +2548,8 @@ const World = {
     this.spawn = 0; this.bead = -1; this.blink = 0; this.nextBlink = 2.5;
     this.lastChime = -9; this.nextWind = 5; this.lastPlip = -9;
     this.finished = false; this.finishT = -1; this.finishShown = false;
-    if (typeof Engine !== 'undefined') Engine.parts.forEach(p => Object.assign(p.xf, { rot: 0, tx: 0, ty: 0, sc: 1 }));
+    if (typeof Engine !== 'undefined') Engine.parts.forEach(p => Object.assign(p.xf, { rot: 0, tx: 0, ty: 0, sc: 1, al: 1 }));
+    if (SCENE.world.reset) SCENE.world.reset(this);
     Sound.setRain(0); Sound.setWheel(0);
   },
 
@@ -2202,11 +2558,11 @@ const World = {
     if (this.awake[id]) return;
     this.awake[id] = true;
     this.since[id] = opt.restore ? -99 : this.t;
-    const part = TARGETS[id].part;
-    if (part !== 'bg') Object.assign(Engine.byId[part].xf, PIVOT[part]);
-    if (id === 'eaves') Object.assign(Engine.byId.furin.xf, PIVOT.furin);
+    const part = TARGETS[id].part, extra = (SCENE.companions && SCENE.companions[id]) || [];
+    if (part !== 'bg' && SCENE.pivot[part]) Object.assign(Engine.byId[part].xf, SCENE.pivot[part]);
+    extra.forEach(k => { const q = TARGETS[k].part; if (SCENE.pivot[q]) Object.assign(Engine.byId[q].xf, SCENE.pivot[q]); });
     if (opt.restore) return;
-    const ids = id === 'eaves' ? ['eaves', 'furin'] : [id];
+    const ids = [id].concat(extra);
     ids.forEach(k => {
       const mix = Tracker.mix(k) || Tracker.mix(id) || [1, 0, 0];
       const o = Tracker.targets[k].last ? Tracker.targets[k].last.map(Math.round) : null;
@@ -2216,43 +2572,44 @@ const World = {
       if (opt.instant) bloom.step(99); else this.blooms.push(bloom);
     });
     if (this.hooks.awaken) this.hooks.awaken(id);
-    const hint = WAIT_HINT[id];
+    const hint = SCENE.waitHint[id];
     const gen = this.gen;
     if (hint && hint[1](this) && this.hooks.hint) setTimeout(() => { if (gen === this.gen && hint[1](this)) this.hooks.hint(hint[0]); }, 1400);
   },
 
   /* 燈籠亮起，暖光把還沒拓到的茶屋照出來（用玩家主要使用的媒材） */
   revealHouse(instant) {
-    if (Strokes.log.some(e => e.f === 'house')) return;
+    if (Strokes.log.some(e => e.f === SCENE.reveal.id)) return;
     const use = [0, 0, 0];
     MAIN_IDS.forEach(id => Tracker.targets[id].use.forEach((v, i) => (use[i] += v)));
     const sum = use[0] + use[1] + use[2];
     const mix = sum ? use.map(v => Math.round(v / sum * 100) / 100) : [1, 0, 0];
-    const o = [LANTERN.cx, LANTERN.cy];
+    const o = SCENE.reveal.origin.slice();
     Strokes.flush();
-    Strokes.log.push({ f: 'house', mix, o });
-    const bloom = makeBloom('house', mix, o);
+    Strokes.log.push({ f: SCENE.reveal.id, mix, o });
+    const bloom = makeBloom(SCENE.reveal.id, mix, o);
     if (instant) bloom.step(99); else { bloom.dur = 3.8; this.blooms.push(bloom); }
   },
 
   check(threshold) {
     for (const id of AWAKE_IDS) {
-      const need = id === 'cat' ? Math.min(0.58, threshold) : threshold;
+      const need = TARGETS[id].secret ? Math.min(0.58, threshold) : threshold;
       if (!this.awake[id] && Tracker.ratio(id) >= need - 1e-6) this.awaken(id);
     }
   },
 
   /* 讀檔後直接進入穩定狀態 */
   settle() {
-    const A = this.awake;
-    const cond = { rain: A.cloud, flow: A.cloud && A.eaves, spin: A.cloud && A.eaves && A.wheel, light: A.cloud && A.eaves && A.wheel && A.lantern };
+    const A = this.awake, c = SCENE.chain;
+    const cond = { rain: A[c[0]], flow: A[c[0]] && A[c[1]], spin: A[c[0]] && A[c[1]] && A[c[2]], light: A[c[0]] && A[c[1]] && A[c[2]] && A[c[3]] };
     for (const k in cond) if (cond[k]) { this.link[k] = 99; this.on[k] = true; this.amt[k] = 1; }
     if (cond.spin) this.wheelV = 0.62;
     if (cond.light) { this.revealHouse(true); this.finished = true; this.finishShown = true; }
-    Sound.setRain(this.amt.rain); Sound.setWheel(this.amt.spin);
+    this.pushSound();
   },
 
-  get busy() { return this.blooms.length > 0 || AWAKE_IDS.some(id => this.awake[id]) || this.falls.length > 0; },
+  get busy() { return this.blooms.length > 0 || AWAKE_IDS.some(id => this.awake[id]) || this.falls.length > 0 || !!(SCENE.busy && SCENE.busy(this)); },
+  pushSound() { const [a, b] = SCENE.ambient(this); Sound.setRain(a); Sound.setWheel(b); },
 
   update(dt) {
     this.t += dt;
@@ -2260,33 +2617,23 @@ const World = {
     this.blooms = this.blooms.filter(b => !b.step(dt));
 
     // 因果鏈：上游在動、自己也醒了，才接得起來
-    const cond = { rain: A.cloud, flow: this.on.rain && A.eaves, spin: this.on.flow && A.wheel, light: this.on.spin && A.lantern };
+    const ch = SCENE.chain, cond = { rain: A[ch[0]], flow: this.on.rain && A[ch[1]], spin: this.on.flow && A[ch[2]], light: this.on.spin && A[ch[3]] };
     for (const k in cond) {
       this.link[k] = cond[k] ? this.link[k] + dt : 0;
       const was = this.on[k];
-      this.on[k] = this.link[k] >= LINK_DELAY[k];
+      this.on[k] = this.link[k] >= SCENE.delay[k];
       if (!was && this.on[k]) {
         if (k === 'light') this.revealHouse(false);
         if (this.hooks.link) this.hooks.link(k);
       }
       const goal = this.on[k] ? 1 : 0;
-      this.amt[k] += clamp(goal - this.amt[k], -dt * 2, dt * LINK_RATE[k]);
+      this.amt[k] += clamp(goal - this.amt[k], -dt * 2, dt * SCENE.rate[k]);
     }
-    this.bead = cond.light && this.link.light > 0.8 && !this.on.light ? (this.link.light - 0.8) / (LINK_DELAY.light - 0.8) : -1;
+    this.bead = cond.light && this.link.light > 0.8 && !this.on.light ? (this.link.light - 0.8) / (SCENE.delay.light - 0.8) : -1;
     if (!this.finished && this.on.light) { this.finished = true; this.finishT = t; }
     if (this.finished && !this.finishShown && t - this.finishT > 4.2) { this.finishShown = true; if (this.hooks.finish) this.hooks.finish(); }
-    Sound.setRain(this.amt.rain); Sound.setWheel(this.amt.spin);
-
-    this.updateMotion(dt);
-    this.updateRain(dt);
-
-    const pop = id => { const s = t - (this.since[id] ?? -99); return s >= 0 && s < 0.7 ? 1 + 0.04 * Math.sin(Math.PI * s / 0.7) : 1; };
-    const ease = id => smooth(0, 3, t - (this.since[id] ?? t));
-    if (A.cloud) { E.cloud.xf.tx = Math.sin(t * 0.23) * 9 * ease('cloud'); E.cloud.xf.ty = Math.sin(t * 0.52) * 4 * ease('cloud'); E.cloud.xf.sc = pop('cloud'); }
-    if (A.wheel) { E.wheel.xf.rot = this.wheelA + this.rock; E.wheel.xf.sc = pop('wheel'); }
-    if (A.lantern) { E.lantern.xf.rot = this.swing.lantern.a; E.lantern.xf.sc = pop('lantern'); }
-    if (A.eaves) E.furin.xf.rot = this.swing.furin.a;
-    if (A.cat) E.cat.xf.sc = pop('cat') * (1 + Math.sin(t * 1.9) * 0.012);
+    this.pushSound();
+    SCENE.world.update(this, dt);
   },
 
   updateMotion(dt) {
@@ -2315,7 +2662,7 @@ const World = {
       s.v += acc * dt; s.a = clamp(s.a + s.v * dt, -0.5, 0.5);
     }
     const speed = Math.max(Math.abs(this.swing.furin.v), A.lantern ? Math.abs(this.swing.lantern.v) : 0);
-    if (A.eaves && speed > 0.52 && t - this.lastChime > 0.62) { this.lastChime = t; Sound.chime(clamp(speed / 1.6, 0.25, 1)); }
+    if (A.eaves && speed > 0.52 && t - this.lastChime > 0.9) { this.lastChime = t; Sound.chime(clamp(speed / 1.6, 0.25, 1)); }
     if (A.eaves && this.amt.rain > 0.4) {
       this.nextWind -= dt;
       if (this.nextWind <= 0) { this.nextWind = 7 + Math.random() * 9; this.swing.furin.v += (Math.random() < 0.5 ? -1 : 1) * 0.9; Sound.chime(0.45); this.lastChime = t; }
@@ -2618,7 +2965,9 @@ const View = {
 
   drawPart(g, p) {
     const f = p.xf, S = Engine.S;
+    if (f.al !== undefined && f.al <= 0.004) return;
     g.save();
+    if (f.al !== undefined && f.al < 1) g.globalAlpha *= f.al;
     if (f.rot || f.tx || f.ty || f.sc !== 1) { g.translate(f.px + f.tx, f.py + f.ty); g.rotate(f.rot); g.scale(f.sc, f.sc); g.translate(-f.px, -f.py); }
     g.drawImage(p.comp, p.x, p.y, p.pw / S, p.ph / S);
     g.restore();
@@ -2667,20 +3016,7 @@ const View = {
   drawScene(g, opt = {}) { this.drawGround(g, opt.emboss || 0); this.drawLive(g, opt); },
 
   /* 會動的部分 */
-  drawLive(g, opt = {}) {
-    const E = Engine.byId;
-    FX.back(g);
-    g.save(); g.beginPath(); g.rect(0, 0, DW, WATERLINE + 5); g.clip(); this.drawPart(g, E.wheel); g.restore();
-    g.save(); g.beginPath(); g.rect(0, WATERLINE + 5, DW, 60); g.clip(); g.globalAlpha = 0.26; this.drawPart(g, E.wheel); g.restore();
-    FX.water(g);
-    for (const id of ['cloud', 'furin', 'lantern', 'cat']) this.drawPart(g, E[id]);
-    FX.catLids(g);
-    FX.glints(g);
-    FX.weather(g);
-    if (opt.reveal) { g.globalAlpha = 0.5; Engine.parts.forEach(p => g.drawImage(p.art.line, p.x, p.y, p.pw / Engine.S, p.ph / Engine.S)); g.globalAlpha = 1; }
-    Ghosts.draw(g);
-    FX.glow(g, opt.full || [0, 0, DW, DH]);
-  },
+  drawLive(g, opt = {}) { SCENE.drawLive(g, opt); },
 
   /* 點印章時，讓那樣東西的輪廓在紙上浮一下 */
   drawBeacon(g) {
@@ -2764,11 +3100,26 @@ const PARAM_SPECS = [
   ['vibDist', '滑多遠震一下', 6, 60, 1, 'px', 24],
   ['threshold', '區域完成度門檻', 40, 95, 1, '%', 75],
   ['ridgeMs', '摸到藏線的震動', 0, 60, 1, 'ms', 22],
-  ['fricVol', '摩擦聲音量', 0, 100, 5, '%', 70],
-  ['rainVol', '雨聲與風鈴音量', 0, 100, 5, '%', 60],
   ['emboss', '紙上浮雕的明顯度', 0, 70, 2, '%', 28],
 ];
-const PARAM_DEFAULTS = Object.fromEntries(PARAM_SPECS.map(s => [s[0], s[6]]));
+// 聲音混音：100% 是我校準過的平衡點，哪一類太吵或太小聲就單獨調它
+const MIX_SPECS = [
+  ['volMaster', '總音量', 0, 150, 5, '%', 100],
+  ['volFric', '塗抹的摩擦聲', 0, 150, 5, '%', 100],
+  ['volTick', '摸到藏線的輕響', 0, 150, 5, '%', 100],
+  ['volRain', '雨聲', 0, 150, 5, '%', 100],
+  ['volWater', '水車與水滴', 0, 150, 5, '%', 100],
+  ['volChime', '風鈴', 0, 150, 5, '%', 100],
+  ['volBell', '甦醒與完成的提示音', 0, 150, 5, '%', 100],
+  ['volCat', '貓', 0, 150, 5, '%', 100],
+];
+// 摩擦聲的音色：蠟筆、炭筆的顆粒感（0 最平滑，往上越沙）、整體亮度（低一點更悶更柔，高一點更亮更沙）
+const TONE_SPECS = [
+  ['grain', '蠟筆、炭筆的顆粒感', 0, 100, 5, '%', 20],
+  ['bright', '摩擦聲的亮度', 50, 150, 5, '%', 100],
+];
+const ALL_SPECS = PARAM_SPECS.concat(MIX_SPECS, TONE_SPECS);
+const PARAM_DEFAULTS = Object.fromEntries(ALL_SPECS.map(s => [s[0], s[6]]));
 const Params = { ...PARAM_DEFAULTS };
 
 const Store = {
@@ -2784,12 +3135,19 @@ const Store = {
 
 function loadParams() {
   const saved = Store.get('params', {});
-  for (const [k, , min, max] of PARAM_SPECS)
+  for (const [k, , min, max] of ALL_SPECS)
     if (saved && Number.isFinite(saved[k])) Params[k] = clamp(saved[k], min, max);
 }
 function applyParams() {
-  Sound.fricVol = Params.fricVol / 100;
-  Sound.rainVol = Params.rainVol / 100;
+  Sound.setVol('master', Params.volMaster / 100);
+  Sound.setVol('fric', Params.volFric / 100);
+  Sound.setVol('tick', Params.volTick / 100);
+  Sound.setVol('rain', Params.volRain / 100);
+  Sound.setVol('water', Params.volWater / 100);
+  Sound.setVol('chime', Params.volChime / 100);
+  Sound.setVol('bell', Params.volBell / 100);
+  Sound.setVol('cat', Params.volCat / 100);
+  Sound.setTimbre(Params.grain / 100, Params.bright / 100);
   View.emboss = Params.emboss / 100;
 }
 
@@ -2852,13 +3210,9 @@ const UI = {
   el: {}, seals: {}, toastTimer: 0,
 
   init() {
-    ['hud', 'seals', 'toast', 'finish', 'fSave', 'fWindow', 'fStay', 'chipTilt', 'chipWindow', 'btnAlbum', 'btnReset', 'btnTune', 'btnMute', 'start', 'startMsg']
+    ['hud', 'seals', 'toast', 'finish', 'fSave', 'fWindow', 'fNext', 'fStay', 'chipTilt', 'chipWindow', 'btnAlbum', 'btnReset', 'btnTune', 'btnMute', 'start', 'startMsg']
       .forEach(id => (this.el[id] = $(id)));
-    this.el.seals.querySelectorAll('.seal').forEach(b => {
-      this.seals[b.dataset.id] = b;
-      b.addEventListener('click', () => this.askSeal(b.dataset.id));
-      b.addEventListener('animationend', () => b.classList.remove('stamping'));
-    });
+    this.buildSeals(); this.applyScene();
     this.dishes = Array.from(document.querySelectorAll('.dish'));
     this.dishes.forEach(b => b.addEventListener('click', () => { this.setMedium(b.dataset.m); this.toast(MEDIUM_TIPS[b.dataset.m], 1800); }));
     this.setMedium(App.medium);
@@ -2883,12 +3237,33 @@ const UI = {
     });
     this.el.fWindow.addEventListener('click', () => WindowMode.open());
     this.el.fStay.addEventListener('click', () => this.showFinish(false));
+    this.el.fNext.addEventListener('click', () => App.switchScene(SCENE.next));
 
     // 手機上避免長按選單、雙指縮放與下拉重整
     document.addEventListener('contextmenu', e => { if (e.target.id !== 'copyBox') e.preventDefault(); });
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('dragstart', e => e.preventDefault());
     document.addEventListener('touchmove', e => { if (!(e.target.closest && e.target.closest('#panel, #album'))) e.preventDefault(); }, { passive: false });
+  },
+
+  /* 印章列與文字依場景重建 */
+  buildSeals() {
+    const box = this.el.seals;
+    box.textContent = ''; this.seals = {};
+    SCENE.seals.forEach(([id, ch]) => {
+      const b = document.createElement('button');
+      b.className = 'seal'; b.dataset.id = id; b.innerHTML = '<i></i><b></b>'; b.lastChild.textContent = ch;
+      if (TARGETS[id].secret) b.hidden = true;
+      b.addEventListener('click', () => this.askSeal(id));
+      b.addEventListener('animationend', () => b.classList.remove('stamping'));
+      box.append(b); this.seals[id] = b;
+    });
+  },
+  applyScene() {
+    $('fStamp').textContent = SCENE.stamp; $('fTitle').textContent = SCENE.finishTitle; $('fText').textContent = SCENE.finishText;
+    $('fWindow').textContent = SCENE.windowChip; this.el.chipWindow.textContent = SCENE.windowChip;
+    this.el.fNext.textContent = '翻到《' + SCENES[SCENE.next].name + '》';
+    $('winStatus').textContent = SCENE.windowTitle;
   },
 
   bindHold(btn, ms, done, short) {
@@ -2930,14 +3305,14 @@ const UI = {
     App.prebuild(m);
   },
 
-  need(id) { const t = Params.threshold / 100; return id === 'cat' ? Math.min(0.58, t) : t; },
+  need(id) { const t = Params.threshold / 100; return TARGETS[id].secret ? Math.min(0.58, t) : t; },
 
   /* justAwoke：剛甦醒的印章才播蓋章動畫 */
   refreshSeals(justAwoke) {
     for (const id in this.seals) {
       const b = this.seals[id], awake = World.awake[id];
       b.classList.toggle('awake', awake);
-      if (id === 'cat') b.hidden = !awake;     // 藏起來的驚喜，找到才出現
+      if (TARGETS[id].secret) b.hidden = !awake;     // 藏起來的驚喜，找到才出現
       b.style.setProperty('--p', awake ? 0 : clamp(Tracker.ratio(id) / this.need(id), 0, 1).toFixed(3));
       b.setAttribute('aria-label', TARGETS[id].name + (awake ? '，已甦醒' : ''));
       if (justAwoke === id) { b.classList.remove('stamping'); void b.offsetWidth; b.classList.add('stamping'); }
@@ -2947,7 +3322,7 @@ const UI = {
   askSeal(id) {
     const name = TARGETS[id].name;
     if (World.awake[id]) {
-      const wait = WAIT_HINT[id];
+      const wait = SCENE.waitHint[id];
       this.toast(wait && wait[1](World) ? wait[0] : `${name}已經甦醒`);
       return;
     }
@@ -2966,38 +3341,48 @@ const UI = {
   syncFinish() { this.el.fSave.textContent = Gallery.isCurrentKept() ? '換一張新紙' : '收進畫冊'; },
 };
 
-/* ---------- 調校面板：手感滑桿＋檢核工具 ---------- */
+/* ---------- 調校面板：手感滑桿＋聲音混音與試聽＋檢核工具 ---------- */
+// [試聽名稱（Sound.preview 認得的）, 按鈕上的字]；名字就是跟我回報「哪個煩」時的共同語言
+const SOUND_TESTS = [
+  ['crayon', '蠟筆摩擦'], ['charcoal', '炭筆摩擦'], ['gold', '金箔摩擦'], ['finger', '指尖摩擦'], ['ridge', '藏線輕響'],
+  ['rain', '雨聲'], ['wheel', '水車'], ['drip', '水滴'], ['chime', '風鈴'],
+  ['bell', '甦醒鈴音'], ['ignite', '點亮燈籠'], ['finale', '完成和弦'], ['mew', '貓叫'],
+];
+// 放開某條音量滑桿時，播哪一種聲音讓你立刻聽到差別
+const MIX_PREVIEW = { volMaster: 'bell', volFric: 'crayon', volTick: 'ridge', volRain: 'rain', volWater: 'wheel', volChime: 'chime', volBell: 'bell', volCat: 'mew', grain: 'crayon', bright: 'crayon' };
 const Panel = {
   open: false, timer: 0, inputs: {}, outputs: {}, wakers: {},
 
+  /* 一條滑桿：拖動即時生效，放開時給一次回饋 */
+  slider(box, [key, label, min, max, step]) {
+    const row = document.createElement('label'), name = document.createElement('span');
+    const out = document.createElement('output'), input = document.createElement('input');
+    row.className = 'field'; name.textContent = label;
+    Object.assign(input, { type: 'range', min, max, step });
+    input.id = 'p_' + key; input.value = Params[key];
+    input.addEventListener('input', () => this.set(key, Number(input.value)));
+    input.addEventListener('change', () => this.commit(key));
+    let before = null;
+    input.addEventListener('pointerdown', () => { before = input.value; });
+    input.addEventListener('pointerup', () => { before = null; });
+    input.addEventListener('pointercancel', () => {   // 瀏覽器接手捲動面板：手指不是要調滑桿，還原
+      if (before !== null && input.value !== before) { input.value = before; this.set(key, Number(before)); }
+      before = null;
+    });
+    row.append(name, out, input); box.append(row);
+    (this.names = this.names || {})[key] = name;
+    this.inputs[key] = input; this.outputs[key] = out;
+    this.label(key);
+  },
+
   init() {
     this.el = $('panel');
-    const box = $('sliders');
-    for (const [key, label, min, max, step] of PARAM_SPECS) {
-      const row = document.createElement('label'), name = document.createElement('span');
-      const out = document.createElement('output'), input = document.createElement('input');
-      row.className = 'field'; name.textContent = label;
-      Object.assign(input, { type: 'range', min, max, step });
-      input.id = 'p_' + key; input.value = Params[key];
-      input.addEventListener('input', () => this.set(key, Number(input.value)));
-      input.addEventListener('change', () => this.commit(key));
-      let before = null;
-      input.addEventListener('pointerdown', () => { before = input.value; });
-      input.addEventListener('pointerup', () => { before = null; });
-      input.addEventListener('pointercancel', () => {   // 瀏覽器接手捲動面板：手指不是要調滑桿，還原
-        if (before !== null && input.value !== before) { input.value = before; this.set(key, Number(before)); }
-        before = null;
-      });
-      row.append(name, out, input); box.append(row);
-      this.inputs[key] = input; this.outputs[key] = out;
-      this.label(key);
-    }
-    for (const id of AWAKE_IDS) {
-      const b = document.createElement('button');
-      b.className = 'slip'; b.textContent = TARGETS[id].name; b.dataset.wake = id;
-      b.addEventListener('click', () => { World.awaken(id); this.refresh(); });
-      $('wakeButtons').append(b); this.wakers[id] = b;
-    }
+    PARAM_SPECS.forEach(spec => this.slider($('sliders'), spec));
+    MIX_SPECS.forEach(spec => this.slider($('mixers'), spec));
+    TONE_SPECS.forEach(spec => this.slider($('tones'), spec));
+    this.buildScene();
+    document.querySelectorAll('#panelNav button').forEach(b => b.addEventListener('click', () => this.jump(b.dataset.go)));
+
     $('panelClose').addEventListener('click', () => this.toggle(false));
     $('chkReveal').addEventListener('change', e => { App.reveal = e.target.checked; App.dirty = true; });
     $('btnVibTest').addEventListener('click', () => {
@@ -3009,12 +3394,31 @@ const Panel = {
     $('btnCopy').addEventListener('click', () => this.copy());
     $('btnDefaults').addEventListener('click', () => {
       Object.assign(Params, PARAM_DEFAULTS);
-      for (const [key] of PARAM_SPECS) { this.inputs[key].value = Params[key]; this.label(key); }
+      for (const [key] of ALL_SPECS) { this.inputs[key].value = Params[key]; this.label(key); }
       this.apply(); this.commit('threshold'); UI.toast('已恢復預設值');
     });
   },
 
-  label(key) { this.outputs[key].textContent = Params[key] + PARAM_SPECS.find(s => s[0] === key)[5]; },
+  /* 試聽按鈕、直接喚醒按鈕、混音名稱都跟著場景走 */
+  buildScene() {
+    const tests = $('soundTests'); tests.textContent = '';
+    for (const [name, text] of SCENE.soundTests) {
+      const b = document.createElement('button');
+      b.className = 'slip'; b.textContent = text; b.dataset.sound = name;
+      b.addEventListener('click', () => this.audition(name));
+      tests.append(b);
+    }
+    const wk = $('wakeButtons'); wk.textContent = ''; this.wakers = {};
+    for (const id of AWAKE_IDS) {
+      const b = document.createElement('button');
+      b.className = 'slip'; b.textContent = TARGETS[id].name; b.dataset.wake = id;
+      b.addEventListener('click', () => { World.awaken(id); this.refresh(); });
+      wk.append(b); this.wakers[id] = b;
+    }
+    for (const spec of MIX_SPECS) this.names[spec[0]].textContent = (SCENE.mix && SCENE.mix[spec[0]]) || spec[1];
+  },
+
+  label(key) { this.outputs[key].textContent = Params[key] + ALL_SPECS.find(s => s[0] === key)[5]; },
   apply() { applyParams(); Store.set('params', Params); App.dirty = true; UI.refreshSeals(); },
   set(key, value) {
     Params[key] = value; this.label(key); this.apply();
@@ -3025,8 +3429,20 @@ const Panel = {
     if (key === 'threshold') World.check(Params.threshold / 100);
     if (key === 'vibMs') Haptics.buzz(Params.vibMs, true);
     if (key === 'ridgeMs') Haptics.buzz(Params.ridgeMs, true);
-    if (key === 'fricVol') { Sound.unlock(); Sound.ridgeTick(0.8); }
-    if (key === 'rainVol') { Sound.unlock(); Sound.chime(0.6); }
+    const mp = (SCENE.mixPreview && SCENE.mixPreview[key]) || MIX_PREVIEW[key];
+    if (mp) this.audition(mp);
+  },
+
+  /* 單獨播一種聲音；靜音時先提醒，不然會以為壞了 */
+  audition(name) {
+    if (Sound.muted) UI.toast('現在是靜音狀態，按右上角的喇叭取消靜音才聽得到', 2800);
+    Sound.preview(name);
+  },
+  /* 面板很長，頂端的三個按鈕直接跳到該段 */
+  jump(id) {
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const top = id === 'sliders' ? 0 : $(id).offsetTop - this.el.querySelector('header').offsetHeight;
+    this.el.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' });
   },
 
   toggle(on = !this.open) {
@@ -3094,7 +3510,7 @@ const Gallery = {
     const at = App.kept ? this.items.findIndex(a => a.id === App.kept.id) : -1;
     if (at < 0 && this.items.length >= ALBUM_MAX) { UI.toast(`畫冊放滿 ${ALBUM_MAX} 張了，先刪掉一張`); return false; }
     Strokes.flush();
-    const entry = { id: at >= 0 ? App.kept.id : Date.now().toString(36), at: Date.now(), thumb: View.thumbnail(), log: copyOf(Strokes.log), awake: { ...World.awake } };
+    const entry = { id: at >= 0 ? App.kept.id : Date.now().toString(36), at: Date.now(), thumb: View.thumbnail(), log: copyOf(Strokes.log), awake: { ...World.awake }, scene: SCENE.id };
     const next = this.items.slice();
     if (at >= 0) next[at] = entry; else next.unshift(entry);
     this.items = next;
@@ -3132,17 +3548,23 @@ const Gallery = {
   render() {
     const box = $('albumNow');
     box.textContent = '';
+    const srow = $('sceneRow'); srow.textContent = '';
+    for (const id of SCENE_ORDER) {
+      const sc = SCENES[id], here = id === SCENE.id, b = this.button(sc.name + (here ? '（手上這張）' : ''), () => { if (!here) App.switchScene(id); });
+      if (here) b.classList.add('on');
+      srow.append(b);
+    }
     const text = document.createElement('p'), row = document.createElement('div');
     row.className = 'row';
     const n = MAIN_IDS.filter(id => World.awake[id]).length;
-    if (!this.complete()) text.textContent = `手上這張甦醒了 ${n} 樣。雲、屋簷、水車、燈籠都甦醒後，就能收進畫冊。`;
+    if (!this.complete()) text.textContent = `手上這張甦醒了 ${n} 樣。${SCENE.doneNames}都甦醒後，就能收進畫冊。`;
     else {
       const state = this.currentState();
       text.textContent = { new: '手上這張完成了。', changed: '收藏之後，你又添了幾筆。', kept: '手上這張已經收在畫冊裡。' }[state];
       if (state !== 'kept') row.append(this.button(state === 'new' ? '收進畫冊' : '更新畫冊裡的版本', () => { if (this.keepCurrent()) this.render(); }, true));
       else row.append(this.button('換一張新紙', () => { this.close(); App.newPaper(); UI.toast('換上一張新紙'); }));
     }
-    if (World.awake.cloud) row.append(this.button('開小窗聽雨', () => { this.close(); WindowMode.open(); }));
+    if (World.awake.cloud) row.append(this.button(SCENE.windowChip, () => { this.close(); WindowMode.open(); }));
     box.append(text, row);
 
     const list = $('albumList');
@@ -3156,7 +3578,9 @@ const Gallery = {
     for (const item of this.items) {
       const li = document.createElement('li'), img = document.createElement('img'), time = document.createElement('time'), tools = document.createElement('div');
       li.className = 'leaf'; tools.className = 'row';
-      img.src = item.thumb; img.alt = `${dateText(item.at)} 拓的雨夜茶屋`;
+      const sc = SCENES[item.scene] || SCENES.tea, tag = document.createElement('span');
+      tag.className = 'tag'; tag.textContent = sc.name;
+      img.src = item.thumb; img.alt = `${dateText(item.at)} 拓的${sc.name}`;
       img.addEventListener('click', () => this.play(item));
       time.textContent = dateText(item.at);
       let armed = 0;
@@ -3171,8 +3595,8 @@ const Gallery = {
         Store.set('album', this.items);
         this.render();
       });
-      tools.append(this.button('聽雨', () => this.play(item)), del);
-      li.append(img, time, tools);
+      tools.append(this.button(sc.windowVerb, () => this.play(item)), del);
+      li.append(img, tag, time, tools);
       list.append(li);
     }
   },
@@ -3182,6 +3606,7 @@ const Gallery = {
     if (App.state !== 'album') return;
     this.el.hidden = true;
     App.stashCurrent();
+    if ((item.scene || 'tea') !== SCENE.id) { UI.toast('翻開這一張…', 60000); await App.enterScene(item.scene || 'tea'); }
     await App.load(item, '翻開這一張…');
     WindowMode.open({ fromAlbum: true });
   },
@@ -3227,11 +3652,11 @@ const WindowMode = {
   tick() {
     if (this.asleep) return;
     const status = $('winStatus');
-    if (!this.endAt) { status.textContent = '雨聲小窗'; return; }
+    if (!this.endAt) { status.textContent = SCENE.windowTitle; return; }
     const left = this.endAt - Date.now();
     if (left <= 0) { this.goodnight(); return; }
     if (left < 60000) Sound.setFade(clamp(left / 60000, 0, 1));   // 最後一分鐘慢慢變小
-    status.textContent = left < 60000 ? '雨聲漸漸遠了' : `還有 ${Math.ceil(left / 60000)} 分鐘`;
+    status.textContent = left < 60000 ? SCENE.windowFade : `還有 ${Math.ceil(left / 60000)} 分鐘`;
   },
 
   goodnight() {
@@ -3319,7 +3744,7 @@ const Input = {
     e.preventDefault();
     this.id = e.pointerId;
     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) { /* 少數瀏覽器不支援 */ }
-    Sound.unlock();
+    Sound.unlock(); clearInterval(Sound.swipeTimer);   // 正在試聽的摩擦聲讓位給真正的筆觸
     if (!UI.el.finish.hidden) UI.showFinish(false);
     this.active = true; this.speed = 0; this.travel = 0; this.distAcc = 0; this.ridge = 0; this.ridgeOn = false;
     this.lastX = e.clientX; this.lastY = e.clientY; this.lastT = e.timeStamp;
@@ -3386,7 +3811,7 @@ const Input = {
   },
   hitRidge(x, y, r) {
     const now = performance.now();
-    if (now - this.lastTick < 75) return;
+    if (now - this.lastTick < 140) return;   // 沿著線來回蹭時不要連珠炮似的響
     this.lastTick = now;
     Sound.ridgeTick(0.45 + 0.55 * r);
     Haptics.buzz(Params.ridgeMs, true);
@@ -3410,11 +3835,7 @@ const Input = {
   },
   cancel() { if (this.id !== null) this.release(); },
 
-  poke(x, y) {
-    const near = (id, cx, cy, r) => { const [lx, ly] = invXfPoint(Engine.byId[id].xf, x, y); return Math.hypot(lx - cx, ly - cy) < r; };
-    if (World.awake.lantern && near('lantern', LANTERN.cx, LANTERN.cy, 80)) World.poke('lantern', x < LANTERN.cx ? -1 : 1);
-    else if (World.awake.eaves && near('furin', 566, 882, 62)) World.poke('furin', x < 566 ? -1 : 1);
-  },
+  poke(x, y) { SCENE.world.poke(x, y); },
 
   /* 每幀呼叫：更新摩擦聲、順便檢查完成度 */
   tick(now, dt) {
@@ -3431,6 +3852,817 @@ const Input = {
 /* ---------- 啟動、主迴圈、存讀檔、事件回饋 ---------- */
 const MELODY = { cloud: [392, 523.25, 587.33], eaves: [440, 587.33, 659.25], wheel: [329.63, 440, 523.25], lantern: [523.25, 659.25, 783.99, 1046.5] };
 
+/* ---------- 第二張：雪夜渡口（美術：背景） ---------- */
+const SNOW = (() => {
+const MOON = { x: 176, y: 186, r: 40 };
+const FAR = [[-10, 668], [70, 640], [152, 596], [226, 634], [306, 660], [394, 608], [470, 566], [552, 620], [644, 644], [730, 598], [812, 560], [910, 616]];
+const NEAR = [[-10, 772], [84, 722], [176, 748], [266, 782], [360, 734], [470, 756], [568, 724], [664, 766], [780, 718], [852, 738], [910, 712]];
+const SHORE = [[-10, 896], [96, 884], [210, 892], [340, 880], [480, 888], [620, 874], [760, 886], [910, 876]];
+const LAND = [[-10, 936], [70, 918], [150, 930], [212, 958], [246, 996], [256, 1040], [232, 1086], [184, 1122], [110, 1152], [36, 1168], [-10, 1174]];
+const BANK = [[-10, 1344], [90, 1322], [200, 1346], [330, 1372], [470, 1356], [600, 1384], [740, 1366], [910, 1340]];
+const ICE_R = [[470, 1262], [560, 1244], [690, 1256], [800, 1232], [910, 1246], [910, 1360], [760, 1374], [620, 1358], [520, 1340], [470, 1300]];
+const FLOES = [[790, 1026, 46, 15], [700, 1212, 38, 13], [846, 1136, 34, 11], [596, 1252, 30, 10], [452, 1226, 26, 9]];
+const ROCKS = [[330, 1368, 42, 17], [690, 1392, 48, 19], [112, 1340, 36, 15], [830, 1356, 30, 13]];
+const WATERLINE = 1140;
+const HUT = { x: 48, y: 952, w: 152, h: 80, peak: [124, 880], l: 18, r: 230 };
+const DOOR = [68, 978, 34, 54];
+const WIN = [132, 974, 44, 34];
+const POLE = { x: 242, top: 910, bot: 1040 };
+const FLAG = [[244, 918], [292, 924], [290, 968], [244, 962]];
+const DECK = { x0: 190, x1: 300, y0: 1042, y1: 1058 };
+const POSTS = [208, 248, 290];
+const MOOR = { x: 276, top: 1000, bot: 1046 };
+
+const under = (ridge, bottom) => pathFrom(sampleCurve(ridge, 6).concat([[910, bottom], [-10, bottom]]));
+const LAND_PATH = pathFrom(LAND, { smoothCurve: true });
+const RIVER_PATH = pathFrom(sampleCurve(SHORE.map(p => [p[0], p[1] + 8]), 6).concat([[910, 1430], [-10, 1430]]));
+const BANK_PATH = under(BANK, 1510);
+const ICE_PATH = pathFrom(ICE_R, { smoothCurve: true });
+const floePts = ([x, y, rx, ry], i) => { const rng = mulberry32(300 + i); return Array.from({ length: 9 }, (_, k) => { const a = k / 9 * TAU, q = 0.86 + rng() * 0.3; return [x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q]; }); };
+
+const pineTiers = (x, baseY, h, w) => Array.from({ length: 6 }, (_, i) => { const t = (i + 1) / 6; return { y: baseY - h + h * t, hw: w * (0.2 + 0.8 * t) / 2 }; });
+const PINES = [[28, 936, 210, 96], [92, 944, 150, 74], [168, 930, 120, 60], [716, 892, 118, 52], [770, 896, 150, 62], [832, 900, 190, 78], [884, 906, 140, 60], [610, 886, 84, 38]];
+const pineShape = ([x, y, h, w]) => cedarPts(x, y, h, w);
+
+function skyColor(ctx) {
+  const sky = linear(ctx, 0, 0, 0, 900, [[0, '#0f1638'], [0.3, '#1c2a56'], [0.62, '#3c4d82'], [0.86, '#7b8cb6'], [1, '#a3b0cf']]);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, DW, 960);
+  glowDot(ctx, MOON.x, MOON.y, 150, '200,216,255', 0.34);
+  ctx.fillStyle = radial(ctx, MOON.x - 10, MOON.y - 10, 4, MOON.r, [[0, '#fbf6df'], [1, '#dcd9c4']]);
+  ctx.fill(ellipsePath(MOON.x, MOON.y, MOON.r, MOON.r));
+  ctx.fillStyle = sky; ctx.fill(ellipsePath(MOON.x + 17, MOON.y - 7, MOON.r * 0.92, MOON.r * 0.92));
+  glowDot(ctx, MOON.x - 12, MOON.y + 10, 30, '255,248,214', 0.3);
+  wash(ctx, rectPath(0, 0, DW, 900), 'rgba(0,0,0,0)', [0, 0, DW, 820], { seed: 9, blot: 40, la: 0.09, da: 0.2, dark: '8,10,44', edge: 0 });
+  const rng = mulberry32(23);
+  for (let i = 0; i < 90; i++) {
+    const x = rng() * DW, y = 20 + rng() * 520, r = 0.7 + rng() * 1.3, a = 0.25 + rng() * 0.6;
+    if (Math.hypot(x - MOON.x, y - MOON.y) < 70) continue;
+    ctx.fillStyle = `rgba(236,242,255,${a})`; ctx.fill(ellipsePath(x, y, r, r));
+    if (i % 9 === 0) { ctx.strokeStyle = `rgba(236,242,255,${a * 0.7})`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(x - r * 4, y); ctx.lineTo(x + r * 4, y); ctx.moveTo(x, y - r * 4); ctx.lineTo(x, y + r * 4); ctx.stroke(); }
+  }
+}
+
+function mountainColor(ctx) {
+  wash(ctx, under(FAR, 940), linear(ctx, 0, 560, 0, 820, [[0, '#9aa8cc'], [0.5, '#7584ae'], [1, '#c3cce0']]), [0, 556, DW, 270], { seed: 8, blot: 24, light: '255,255,255', dark: '52,66,124', la: 0.2 });
+  for (const [x, y, w] of [[152, 640, 90], [470, 612, 110], [812, 604, 96], [300, 700, 120], [650, 690, 130]]) {
+    ctx.save(); ctx.translate(x + 26, y); ctx.scale(w / 40, 2.4); glowDot(ctx, 0, 0, 30, '58,72,128', 0.3); ctx.restore();
+  }
+  for (const [y, a] of [[720, 0.42], [690, 0.26]]) for (let i = 0; i < 7; i++) {
+    ctx.save(); ctx.translate(30 + i * 148, y + ((i * 31) % 24)); ctx.scale(4.4, 1); glowDot(ctx, 0, 0, 34, '226,234,250', a); ctx.restore();
+  }
+  wash(ctx, under(NEAR, 940), linear(ctx, 0, 700, 0, 920, [[0, '#4c5d90'], [0.6, '#6a7aa6'], [1, '#aab6d2']]), [0, 700, DW, 230], { seed: 12, blot: 26, light: '255,255,255', dark: '30,40,92', la: 0.22 });
+  ctx.save(); ctx.clip(under(NEAR, 940));
+  inkLine(ctx, NEAR, 34, { color: '#eef3fc', alpha: 0.72, jitter: 0.25, taper: false });
+  ctx.restore();
+}
+
+function pinesColor(ctx, from, to) {
+  PINES.slice(from, to).forEach((P, i) => {
+    const [x, y, h, w] = P, pts = pineShape(P);
+    wash(ctx, pathFrom(pts), linear(ctx, 0, y - h, 0, y, [[0, '#2a4258'], [1, '#14202c']]), [x - w / 2, y - h, w, h], { seed: 40 + from + i, blot: 10, light: '150,190,200', la: 0.14 });
+    pineTiers(x, y, h, w).forEach(t => {
+      ctx.fillStyle = 'rgba(240,246,255,0.94)';
+      ctx.fill(pathFrom([[x - t.hw * 0.96, t.y + 7], [x - t.hw * 0.4, t.y - 4], [x, t.y - 11], [x + t.hw * 0.4, t.y - 4], [x + t.hw * 0.96, t.y + 7], [x + t.hw * 0.5, t.y + 3], [x, t.y + 6], [x - t.hw * 0.5, t.y + 3]]));
+    });
+  });
+}
+
+function shoreColor(ctx) {
+  const top = SHORE, p = under(top, 930);
+  wash(ctx, p, linear(ctx, 0, 872, 0, 930, [[0, '#d4ddef'], [1, '#8a9bc2']]), [0, 872, DW, 60], { seed: 33, blot: 16, light: '255,255,255', dark: '60,76,130', la: 0.22 });
+  pinesColor(ctx, 3, 8);
+  // 小屋：兩三間，窗是暗的
+  [[498, 884, 52, 34], [572, 878, 62, 40], [670, 884, 46, 30]].forEach(([x, y, w, h], i) => {
+    wash(ctx, rectPath(x, y - h, w, h), linear(ctx, 0, y - h, 0, y, [[0, '#2f3a62'], [1, '#1d2440']]), [x, y - h, w, h], { seed: 60 + i, blot: 5, edge: 0.2 });
+    const roof = pathFrom([[x - 8, y - h + 3], [x + w / 2, y - h - 20], [x + w + 8, y - h + 3]]);
+    wash(ctx, roof, linear(ctx, 0, y - h - 20, 0, y - h + 4, [[0, '#f4f8ff'], [1, '#bcc9e4']]), [x - 8, y - h - 20, w + 16, 26], { seed: 70 + i, blot: 4, dark: '70,90,150', edge: 0.2 });
+    ctx.fillStyle = '#10152a'; ctx.fillRect(x + w * 0.58, y - h * 0.62, w * 0.2, h * 0.3);
+  });
+}
+
+function riverColor(ctx) {
+  wash(ctx, RIVER_PATH, linear(ctx, 0, 900, 0, 1420, [[0, '#2a4670'], [0.32, '#2c5276'], [0.7, '#2b5a78'], [1, '#3f7089']]), [0, 900, DW, 530], { seed: 51, blot: 52, light: '170,206,236', dark: '14,26,60', la: 0.13, edge: 0 });
+  ctx.save(); ctx.clip(RIVER_PATH); ctx.lineCap = 'round';
+  const rng = mulberry32(61);
+  for (let i = 0; i < 96; i++) {
+    const x = rng() * 900, y = 918 + rng() * 480, w = 20 + rng() * 70, k = rng();
+    ctx.strokeStyle = i % 3 ? `rgba(184,214,238,${0.1 + k * 0.2})` : `rgba(10,22,52,${0.18 + k * 0.18})`; ctx.lineWidth = 1.4 + k * 2.2;
+    ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.quadraticCurveTo(x, y - 4 - k * 4, x + w / 2, y + 1); ctx.stroke();
+  }
+  ctx.restore();
+  // 遠岸結的一圈薄冰
+  wash(ctx, pathFrom(sampleCurve(SHORE.map(p => [p[0], p[1] + 8]), 6).concat(sampleCurve(SHORE.slice().reverse().map((p, i) => [p[0], p[1] + 32 + (i % 3) * 7]), 6))), 'rgba(206,222,244,0.78)', [0, 884, DW, 60], { seed: 52, blot: 12, light: '255,255,255', dark: '80,110,170', la: 0.3, edge: 0.18 });
+}
+
+function iceColor(ctx) {
+  const sheet = (path, box, seed) => wash(ctx, path, linear(ctx, 0, box[1], 0, box[1] + box[3], [[0, '#e6eefa'], [0.5, '#c4d6ee'], [1, '#98b4d8']]), box, { seed, blot: 22, light: '255,255,255', dark: '70,104,170', la: 0.3, da: 0.14, edge: 0.3 });
+  sheet(ICE_PATH, [470, 1232, 440, 144], 55);
+  FLOES.forEach((f, i) => sheet(pathFrom(floePts(f, i), { smoothCurve: true }), [f[0] - f[2], f[1] - f[3], f[2] * 2, f[3] * 2], 56 + i));
+}
+
+function landColor(ctx) {
+  wash(ctx, LAND_PATH, linear(ctx, 0, 912, 0, 1176, [[0, '#e4ecf9'], [0.55, '#bccae6'], [1, '#8da0c8']]), [-10, 912, 270, 266], { seed: 71, blot: 34, light: '255,255,255', dark: '60,80,142', la: 0.24 });
+  pinesColor(ctx, 0, 3);
+  // 渡口小屋
+  const roof = pathFrom([[HUT.l, 960], [HUT.peak[0], HUT.peak[1]], [HUT.r, 960], [HUT.r - 14, 972], [HUT.l + 14, 972]]);
+  wash(ctx, rectPath(HUT.x, HUT.y, HUT.w, HUT.h), linear(ctx, HUT.x, 0, HUT.x + HUT.w, 0, [[0, '#4b3a34'], [0.5, '#6c5446'], [1, '#3a2c28']]), [HUT.x, HUT.y, HUT.w, HUT.h], { seed: 80, blot: 14, edge: 0.2, dark: '20,12,10' });
+  ctx.strokeStyle = 'rgba(20,10,6,0.4)'; ctx.lineWidth = 1.2;
+  for (let x = HUT.x + 12; x < HUT.x + HUT.w; x += 14) { ctx.beginPath(); ctx.moveTo(x, HUT.y + 4); ctx.lineTo(x, HUT.y + HUT.h); ctx.stroke(); }
+  ctx.fillStyle = '#1b1416'; ctx.fillRect(DOOR[0], DOOR[1], DOOR[2], DOOR[3]);
+  ctx.fillStyle = linear(ctx, 0, WIN[1], 0, WIN[1] + WIN[3], [[0, '#8a7f74'], [1, '#b6a98f']]); ctx.fillRect(...WIN);
+  ctx.strokeStyle = '#3a2a22'; ctx.lineWidth = 3; ctx.strokeRect(...WIN);
+  ctx.beginPath(); ctx.moveTo(WIN[0] + WIN[2] / 2, WIN[1]); ctx.lineTo(WIN[0] + WIN[2] / 2, WIN[1] + WIN[3]); ctx.moveTo(WIN[0], WIN[1] + WIN[3] / 2); ctx.lineTo(WIN[0] + WIN[2], WIN[1] + WIN[3] / 2); ctx.stroke();
+  wash(ctx, roof, linear(ctx, 0, 880, 0, 972, [[0, '#f7faff'], [1, '#aebfdc']]), [HUT.l, 878, HUT.r - HUT.l, 98], { seed: 81, blot: 10, light: '255,255,255', dark: '66,90,150', la: 0.2, edge: 0.26 });
+  ctx.strokeStyle = 'rgba(86,108,160,0.5)'; ctx.lineWidth = 2;
+  for (let i = 1; i < 5; i++) { const u = i / 5; ctx.beginPath(); ctx.moveTo(lerp(HUT.peak[0], HUT.l + 12, u), lerp(HUT.peak[1] + 8, 968, u)); ctx.lineTo(lerp(HUT.peak[0], HUT.r - 12, u), lerp(HUT.peak[1] + 8, 968, u)); ctx.stroke(); }
+  // 旗桿與「渡」旗
+  inkSeg(ctx, POLE.x, POLE.bot, POLE.x, POLE.top, 6, { color: '#4a3326', taper: false });
+  wash(ctx, pathFrom(FLAG), linear(ctx, 244, 0, 292, 0, [[0, '#2a3a74'], [1, '#43589a']]), [244, 916, 48, 54], { seed: 82, blot: 6, edge: 0.2, light: '150,180,240' });
+  ctx.fillStyle = '#f2ecd6'; ctx.font = '700 34px "Noto Serif TC","Noto Serif CJK TC","Songti TC",serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('渡', 268, 944);
+}
+
+function pierColor(ctx) {
+  POSTS.forEach((x, i) => {
+    wood(ctx, x - 7, 1062, 14, 52, { vert: true, dark: '#20170f', mid: '#4a3426', light: '#6a4c3a', seed: 330 + i });
+    ctx.fillStyle = 'rgba(220,236,255,0.5)'; ctx.fill(ellipsePath(x, 1114, 17, 5));
+  });
+  wood(ctx, DECK.x0, DECK.y1, DECK.x1 - DECK.x0, 12, { vert: false, dark: '#2c1e17', mid: '#5a4032', light: '#7a5a46', seed: 340 });
+  wash(ctx, pathFrom([[DECK.x0 + 4, DECK.y0], [DECK.x1 + 6, DECK.y0], [DECK.x1 + 2, DECK.y1], [DECK.x0 - 6, DECK.y1]]), linear(ctx, 0, DECK.y0, 0, DECK.y1, [[0, '#f2f6ff'], [1, '#b8c7e2']]), [DECK.x0 - 6, DECK.y0, 118, 16], { seed: 341, blot: 6, light: '255,255,255', dark: '70,96,160', edge: 0.2 });
+  wood(ctx, MOOR.x - 8, MOOR.top, 16, MOOR.bot - MOOR.top, { vert: true, dark: '#2a1b12', mid: '#6a4a36', light: '#8a6a52', seed: 345 });
+  ctx.fillStyle = '#e8f0ff'; ctx.fill(ellipsePath(MOOR.x, MOOR.top + 2, 11, 5));
+}
+
+function bankColor(ctx) {
+  wash(ctx, BANK_PATH, linear(ctx, 0, 1320, 0, 1510, [[0, '#e8eefb'], [0.5, '#bac8e4'], [1, '#8a9cc6']]), [-10, 1320, 920, 190], { seed: 91, blot: 30, light: '255,255,255', dark: '60,80,140', la: 0.26 });
+  ROCKS.forEach(([x, y, rx, ry], i) => {
+    const p = pathFrom(stonePts(x, y, rx, ry, 120 + i), { smoothCurve: true });
+    ctx.fillStyle = 'rgba(14,24,56,0.35)'; ctx.fill(ellipsePath(x + 4, y + ry * 0.7, rx * 1.05, ry * 0.5));
+    wash(ctx, p, linear(ctx, 0, y - ry, 0, y + ry, [[0, '#7c869e'], [1, '#3b4258']]), [x - rx, y - ry, rx * 2, ry * 2], { seed: 130 + i, blot: 6 });
+    ctx.save(); ctx.clip(p);
+    ctx.fillStyle = 'rgba(244,248,255,0.95)'; ctx.fill(pathFrom([[x - rx, y - ry * 0.2], [x - rx * 0.5, y - ry * 0.95], [x + rx * 0.4, y - ry * 1.05], [x + rx, y - ry * 0.3], [x + rx * 0.4, y - ry * 0.45], [x - rx * 0.1, y - ry * 0.28]], { smoothCurve: true }));
+    ctx.restore();
+  });
+}
+
+const reedSpec = cb => {
+  const rng = mulberry32(88);
+  for (let i = 0; i < 26; i++) {
+    const left = i < 14, x = left ? 14 + rng() * 170 : 600 + rng() * 290, y = (left ? 1344 : 1372) + rng() * 40;
+    const h = 56 + rng() * 96, b = (rng() - 0.5) * 60;
+    cb([[x, y], [x + b * 0.3, y - h * 0.6], [x + b, y - h]], i);
+  }
+};
+function reedColor(ctx) {
+  reedSpec((pts, i) => {
+    inkLine(ctx, pts, 5.4, { color: ['#7c8a70', '#98a284', '#6c7a64'][i % 3], jitter: 0.2 });
+    const e = pts[2]; ctx.fillStyle = 'rgba(248,251,255,0.9)'; ctx.fill(ellipsePath(e[0], e[1] + 3, 3.4, 8, 0.2));
+  });
+  glowDot(ctx, 100, 1330, 120, '255,255,255', 0.3); glowDot(ctx, 760, 1360, 150, '255,255,255', 0.26);
+}
+
+function skyLines(ctx, major) {
+  inkArc(ctx, MOON.x, MOON.y, MOON.r, 2.2, 4.9, 2.3);
+  if (!major) inkArc(ctx, MOON.x, MOON.y, MOON.r + 10, 2.5, 4.3, 1, { alpha: 0.65 });
+  knockout(ctx, under(FAR, 940)); inkLine(ctx, FAR, 3);
+  if (!major) for (const [x, y] of [[152, 598], [470, 568], [812, 562]]) inkLine(ctx, [[x, y], [x + 20, y + 30], [x + 12, y + 56], [x + 34, y + 84]], 1.3, { alpha: 0.7 });
+  knockout(ctx, under(NEAR, 940)); inkLine(ctx, NEAR, 3.2);
+  if (!major) for (let i = 0; i < 12; i++) inkArc(ctx, 30 + i * 76, 790 + ((i * 37) % 50), 20 + (i % 3) * 6, Math.PI * 1.12, Math.PI * 1.88, 1.2, { alpha: 0.6 });
+}
+function pinesLines(ctx, major, from, to) {
+  PINES.slice(from, to).forEach(P => {
+    const [x, y, h, w] = P, pts = pineShape(P);
+    knockout(ctx, pathFrom(pts)); inkPoly(ctx, pts, 2.2);
+    if (!major) { inkSeg(ctx, x, y - h + 4, x, y, 1.2, { alpha: 0.7 }); for (let t = 0.26; t < 0.95; t += 0.16) inkLine(ctx, [[x - w * t * 0.32, y - h + h * t + 9], [x, y - h + h * t - 5], [x + w * t * 0.32, y - h + h * t + 9]], 1.1, { alpha: 0.6 }); }
+  });
+}
+function shoreLines(ctx, major) {
+  knockout(ctx, under(SHORE, 930)); inkLine(ctx, SHORE, 2.4);
+  pinesLines(ctx, major, 3, 8);
+  [[498, 884, 52, 34], [572, 878, 62, 40], [670, 884, 46, 30]].forEach(([x, y, w, h]) => {
+    knockout(ctx, rectPath(x - 8, y - h - 20, w + 16, h + 22));
+    inkPoly(ctx, [[x, y - h], [x + w, y - h], [x + w, y], [x, y]], 2);
+    inkLine(ctx, [[x - 8, y - h + 3], [x + w / 2, y - h - 20], [x + w + 8, y - h + 3]], 2.2, { sharp: true });
+  });
+}
+function riverLines(ctx, major) {
+  knockout(ctx, RIVER_PATH);
+  inkLine(ctx, SHORE.map(p => [p[0], p[1] + 34]), 1.8, { alpha: 0.7 });
+  const rng = mulberry32(61);
+  for (let i = 0; i < 40; i++) { const x = rng() * 900, y = 940 + rng() * 460, w = 24 + rng() * 60; if (major ? i % 5 : i % 3 === 2) continue; inkLine(ctx, [[x - w / 2, y], [x, y - 4], [x + w / 2, y + 1]], 1.1 + rng(), { alpha: 0.6 }); }
+}
+function iceLines(ctx, major) {
+  knockout(ctx, ICE_PATH); inkLine(ctx, ICE_R, 2.6, { closed: true });
+  if (!major) { inkLine(ctx, [[520, 1290], [580, 1282], [640, 1300], [700, 1288]], 1.4, { alpha: 0.8 }); inkLine(ctx, [[640, 1300], [660, 1330], [700, 1344]], 1.3, { alpha: 0.8 }); inkLine(ctx, [[760, 1262], [800, 1290], [860, 1286]], 1.3, { alpha: 0.8 }); }
+  FLOES.forEach((f, i) => { const pts = floePts(f, i); knockout(ctx, pathFrom(pts, { smoothCurve: true })); inkLine(ctx, pts, 2.2, { closed: true }); });
+}
+function landLines(ctx, major) {
+  knockout(ctx, LAND_PATH); inkLine(ctx, LAND, 2.8, { closed: true });
+  pinesLines(ctx, major, 0, 3);
+  knockout(ctx, pathFrom([[HUT.l, 960], [HUT.peak[0], HUT.peak[1]], [HUT.r, 960], [HUT.r, 1034], [HUT.l, 1034]]));
+  inkPoly(ctx, [[HUT.x, HUT.y], [HUT.x + HUT.w, HUT.y], [HUT.x + HUT.w, HUT.y + HUT.h], [HUT.x, HUT.y + HUT.h]], 2.4);
+  inkPoly(ctx, [[HUT.l, 960], [HUT.peak[0], HUT.peak[1]], [HUT.r, 960], [HUT.r - 14, 972], [HUT.l + 14, 972]], 3);
+  if (!major) for (let x = HUT.x + 12; x < HUT.x + HUT.w; x += 14) inkSeg(ctx, x, HUT.y + 6, x, HUT.y + HUT.h - 2, 1, { alpha: 0.6 });
+  inkPoly(ctx, [[DOOR[0], DOOR[1]], [DOOR[0] + DOOR[2], DOOR[1]], [DOOR[0] + DOOR[2], DOOR[1] + DOOR[3]], [DOOR[0], DOOR[1] + DOOR[3]]], 2.2);
+  inkPoly(ctx, [[WIN[0], WIN[1]], [WIN[0] + WIN[2], WIN[1]], [WIN[0] + WIN[2], WIN[1] + WIN[3]], [WIN[0], WIN[1] + WIN[3]]], 2.4);
+  inkSeg(ctx, WIN[0] + WIN[2] / 2, WIN[1], WIN[0] + WIN[2] / 2, WIN[1] + WIN[3], 1.5); inkSeg(ctx, WIN[0], WIN[1] + WIN[3] / 2, WIN[0] + WIN[2], WIN[1] + WIN[3] / 2, 1.5);
+  inkSeg(ctx, POLE.x, POLE.bot, POLE.x, POLE.top, 2.6, { taper: false });
+  knockout(ctx, pathFrom(FLAG)); inkPoly(ctx, FLAG, 2.2);
+  ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.font = '700 34px "Noto Serif TC","Noto Serif CJK TC","Songti TC",serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeText('渡', 268, 944); ctx.restore();
+}
+function pierLines(ctx, major) {
+  POSTS.forEach(x => { knockout(ctx, rectPath(x - 7, 1062, 14, 52)); inkSeg(ctx, x - 7, 1062, x - 7, 1112, 2, { taper: false }); inkSeg(ctx, x + 7, 1062, x + 7, 1112, 2, { taper: false }); inkRing(ctx, x, 1114, 17, 5, 1.4); });
+  knockout(ctx, pathFrom([[DECK.x0 - 6, DECK.y0], [DECK.x1 + 6, DECK.y0], [DECK.x1 + 2, DECK.y1 + 12], [DECK.x0 - 6, DECK.y1 + 12]]));
+  inkPoly(ctx, [[DECK.x0 + 4, DECK.y0], [DECK.x1 + 6, DECK.y0], [DECK.x1 + 2, DECK.y1], [DECK.x0 - 6, DECK.y1]], 2.6);
+  inkPoly(ctx, [[DECK.x0 - 6, DECK.y1], [DECK.x1 + 2, DECK.y1], [DECK.x1 + 2, DECK.y1 + 12], [DECK.x0 - 6, DECK.y1 + 12]], 2.2);
+  if (!major) for (let x = DECK.x0 + 16; x < DECK.x1; x += 22) inkSeg(ctx, x, DECK.y1, x - 2, DECK.y1 + 12, 1.2, { alpha: 0.7 });
+  knockout(ctx, rectPath(MOOR.x - 9, MOOR.top - 6, 18, MOOR.bot - MOOR.top + 8));
+  inkSeg(ctx, MOOR.x - 8, MOOR.top, MOOR.x - 8, MOOR.bot, 2.4, { taper: false }); inkSeg(ctx, MOOR.x + 8, MOOR.top, MOOR.x + 8, MOOR.bot, 2.4, { taper: false });
+  inkRing(ctx, MOOR.x, MOOR.top + 2, 11, 5, 2);
+}
+function bankLines(ctx, major) {
+  knockout(ctx, BANK_PATH); inkLine(ctx, BANK, 2.8);
+  if (!major) for (let i = 0; i < 9; i++) inkArc(ctx, 50 + i * 100, 1420 + (i % 3) * 22, 36 + (i % 2) * 14, Math.PI * 1.1, Math.PI * 1.9, 1.2, { alpha: 0.55 });
+  ROCKS.forEach(([x, y, rx, ry], i) => { const pts = stonePts(x, y, rx, ry, 120 + i); knockout(ctx, pathFrom(pts, { smoothCurve: true })); inkLine(ctx, pts, 2.5, { closed: true }); if (!major) inkArc(ctx, x - rx * 0.1, y + ry * 0.12, rx * 0.55, Math.PI * 1.12, Math.PI * 1.62, 1.2, { ry: ry * 0.6, alpha: 0.7 }); });
+  reedSpec((pts, i) => { if (!major || i % 2 === 0) inkLine(ctx, pts, 1.8); });
+}
+
+/* ---------- 會動的物件：雪雲、船繩、冰柱、小舟、燈籠、狐狸 ---------- */
+const CLOUD_C = [[250, 304, 58], [330, 280, 74], [432, 264, 88], [534, 274, 80], [612, 298, 64], [470, 314, 70], [372, 318, 62], [206, 326, 40], [672, 328, 44], [304, 334, 48], [566, 332, 52]];
+const cloudBottom = x => 376 + Math.sin(x * 0.05) * 6 + Math.sin(x * 0.021) * 4;
+const CLOUD_PTS = (() => {
+  const top = [], bot = [];
+  for (let x = 160; x <= 716; x += 3) {
+    let a = 1e9, b = -1e9;
+    for (const [cx, cy, r] of CLOUD_C) { const d = r * r - (x - cx) ** 2; if (d > 0) { a = Math.min(a, cy - Math.sqrt(d)); b = Math.max(b, cy + Math.sqrt(d)); } }
+    if (a < 1e9) { const bb = Math.min(b, cloudBottom(x)); if (bb > a) { top.push([x, a]); bot.unshift([x, bb]); } }
+  }
+  return top.concat(bot);
+})();
+const CLOUD_SIL = pathFrom(CLOUD_PTS);
+const WISPS = [[[100, 384], [170, 370], [250, 382], [330, 372]], [[596, 378], [686, 366], [760, 382], [826, 374]]];
+const CLOUD_BOX = [90, 168, 740, 236];
+
+function cloudColor(ctx) {
+  WISPS.forEach(w => { inkLine(ctx, w, 14, { color: '#a4abd0', alpha: 0.8, jitter: 0.2 }); inkLine(ctx, w.map(p => [p[0] + 3, p[1] - 4]), 5, { color: '#e6e9f8', alpha: 0.8 }); });
+  wash(ctx, CLOUD_SIL, linear(ctx, 0, 170, 0, 392, [[0, '#f4f6ff'], [0.5, '#bcc3e0'], [1, '#6a7399']]), [158, 170, 560, 220], { seed: 101, blot: 22, light: '255,255,255', dark: '70,80,130', edge: 0.16 });
+  ctx.save(); ctx.clip(CLOUD_SIL);
+  CLOUD_C.forEach(([cx, cy, r]) => { glowDot(ctx, cx - r * 0.2, cy - r * 0.66, r * 0.74, '255,255,255', 0.5); glowDot(ctx, cx + r * 0.25, cy + r * 0.6, r * 0.8, '70,80,140', 0.26); });
+  for (let i = 0; i < 9; i++) { const x = 200 + i * 62; inkLine(ctx, [[x, 330 + (i % 3) * 10], [x + 26, 352 + (i % 2) * 8], [x + 12, 372]], 4, { color: '#fff', alpha: 0.4 }); }
+  ctx.restore();
+}
+function cloudLines(ctx, major) {
+  WISPS.forEach(w => inkLine(ctx, w, 2.2));
+  knockout(ctx, CLOUD_SIL);
+  CLOUD_C.forEach(([cx, cy, r], ci) => {
+    let seg = [];
+    const flush = () => { if (seg.length > 3) inkLine(ctx, seg, 3); seg = []; };
+    for (let a = Math.PI * 0.86; a <= Math.PI * 2.14; a += 4 / r) {
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      const hidden = y > cloudBottom(x) - 2 || CLOUD_C.some(([ox, oy, or], j) => j !== ci && (x - ox) ** 2 + (y - oy) ** 2 < (or - 1.2) ** 2);
+      if (hidden) flush(); else seg.push([x, y]);
+    }
+    flush();
+    if (!major && r > 50) inkArc(ctx, cx, cy, r * 0.78, Math.PI * 1.22, Math.PI * 1.62, 1.4, { alpha: 0.75 });
+  });
+  const base = [];
+  for (let x = 178; x <= 700; x += 24) base.push([x, cloudBottom(x) - 1]);
+  inkLine(ctx, base, 2.6);
+  if (!major) for (let i = 0; i < 7; i++) { const x = 220 + i * 70; inkLine(ctx, [[x, 342], [x + 16, 358], [x + 6, 370]], 1.2, { alpha: 0.7 }); }
+}
+
+/* 船繩：從碼頭的繫船柱拉到船頭，凍成硬邦邦的一條 */
+const ROPE = [[274, 1010], [306, 1036], [342, 1058], [374, 1072], [398, 1080]];
+const ROPE_BOX = [252, 992, 164, 112];
+const bufferPts = (pts, hw) => {
+  const s = sampleCurve(pts, 6), L = [], R = [];
+  s.forEach((p, i) => { const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)]; let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; L.push([p[0] - ty * hw, p[1] + tx * hw]); R.unshift([p[0] + ty * hw, p[1] - tx * hw]); });
+  return L.concat(R);
+};
+const ROPE_SIL = pathFrom(bufferPts(ROPE, 12));
+const ropeY = x => { const s = sampleCurve(ROPE, 2); let best = s[0]; for (const p of s) if (Math.abs(p[0] - x) < Math.abs(best[0] - x)) best = p; return best[1]; };
+function ropeColor(ctx) {
+  const ice = pathFrom(bufferPts(ROPE, 11));
+  wash(ctx, ice, linear(ctx, 0, 990, 0, 1090, [[0, '#f4f8ff'], [1, '#a9c0e4']]), [250, 990, 168, 112], { seed: 150, blot: 8, light: '255,255,255', dark: '70,100,170', la: 0.35, edge: 0.3 });
+  inkLine(ctx, ROPE, 9, { color: '#8a6c44', taper: false, jitter: 0.2 });
+  inkLine(ctx, ROPE, 4, { color: '#c9aa72', taper: false, jitter: 0.2 });
+  ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.4; ctx.setLineDash([3, 9]);
+  ctx.beginPath(); sampleCurve(ROPE.map(p => [p[0] - 1, p[1] - 5]), 4).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.restore();
+  for (let k = 0; k < 4; k++) inkLine(ctx, [[264, 1006 + k * 5], [278, 1010 + k * 5], [290, 1006 + k * 5]], 4.4, { color: k % 2 ? '#8a6c44' : '#c9aa72', jitter: 0.2 });
+  ctx.fillStyle = '#4a3326'; ctx.fill(ellipsePath(398, 1081, 8, 6));
+  glowDot(ctx, 330, 1050, 40, '255,255,255', 0.3);
+}
+function ropeLines(ctx, major) {
+  knockout(ctx, ROPE_SIL);
+  inkLine(ctx, bufferPts(ROPE, 11).slice(0, 8), 2, { sharp: true });
+  inkLine(ctx, ROPE.map(p => [p[0], p[1] - 10]), 2); inkLine(ctx, ROPE.map(p => [p[0], p[1] + 10]), 2);
+  inkLine(ctx, ROPE, 1.3, { alpha: 0.8 });
+  if (!major) for (let i = 0; i < 9; i++) { const q = sampleCurve(ROPE, 14)[i + 1]; if (q) inkSeg(ctx, q[0] - 3, q[1] - 4, q[0] + 3, q[1] + 4, 1.1, { alpha: 0.7 }); }
+  for (let k = 0; k < 4; k++) inkLine(ctx, [[264, 1006 + k * 5], [278, 1010 + k * 5], [290, 1006 + k * 5]], 1.5);
+  inkRing(ctx, 398, 1081, 8, 6, 1.8);
+}
+
+/* 冰柱：掛在繩下，三組，之後一組一組斷落 */
+const ICE_SPEC = [{ id: 'ic1', gx: 304, it: [[-9, 22, 7], [0, 34, 8], [10, 18, 6]] }, { id: 'ic2', gx: 342, it: [[-8, 28, 7], [3, 38, 9], [12, 20, 6]] }, { id: 'ic3', gx: 378, it: [[-7, 20, 6], [2, 30, 8]] }];
+ICE_SPEC.forEach(g => { g.y = ropeY(g.gx) + 6; g.polys = g.it.map(([dx, len, w]) => [[g.gx + dx - w / 2, g.y], [g.gx + dx + w / 2, g.y], [g.gx + dx + w * 0.12, g.y + len], [g.gx + dx - w * 0.1, g.y + len + 6]]); g.bbox = [g.gx - 22, g.y - 6, 46, 52]; });
+const icePoly = pts => pathFrom(pts, { smoothCurve: false });
+const iceSil = g => { const p = new Path2D(); g.polys.forEach(q => p.addPath(icePoly(q))); return p; };
+function iceColorOf(g) {
+  return ctx => {
+    g.polys.forEach((q, i) => {
+      wash(ctx, icePoly(q), linear(ctx, 0, q[0][1], 0, q[3][1], [[0, '#f6faff'], [0.6, '#cfe0f6'], [1, '#8fb2de']]), [q[0][0] - 2, q[0][1], 14, 44], { seed: 160 + i, blot: 3, light: '255,255,255', dark: '60,100,170', la: 0.4, edge: 0.3 });
+      inkSeg(ctx, q[0][0] + 2.5, q[0][1] + 3, q[2][0] - 0.5, q[2][1] - 4, 1.6, { color: '#ffffff', alpha: 0.9, taper: false });
+    });
+  };
+}
+function iceLinesOf(g) { return (ctx, major) => g.polys.forEach(q => { knockout(ctx, icePoly(q)); inkPoly(ctx, q, 1.9); }); }
+
+/* 小舟：烏篷船，船頭一根立桿掛燈 */
+const GUN = [[388, 1066], [430, 1092], [500, 1106], [570, 1110], [640, 1104], [690, 1092], [720, 1070]];
+const KEEL = [[720, 1070], [716, 1102], [690, 1138], [640, 1160], [560, 1168], [480, 1160], [424, 1136], [396, 1102], [388, 1066]];
+const HULL_PTS = sampleCurve(GUN, 6).concat(sampleCurve(KEEL, 6));
+const HULL = pathFrom(HULL_PTS);
+const ARCH = arcPts(563, 1104, 92, Math.PI, TAU, 26, 100);
+const CANOPY = pathFrom(ARCH);
+const DOORWAY = pathFrom([[524, 1106], [524, 1076], [531, 1060], [557, 1050], [583, 1060], [590, 1076], [590, 1106]], { smoothCurve: false });
+const MAST = { x: 412, bot: 1090, top: 946 };
+const ARM = [[412, 952], [404, 940], [388, 934], [366, 938]];
+const HOOK = { x: 366, y: 940 };
+const BOAT_BOX = [360, 930, 372, 246];
+const BOAT_SIL = (() => { const p = new Path2D(); p.addPath(HULL); p.addPath(CANOPY); p.rect(407, 948, 11, 140); return p; })();
+const plank = k => GUN.map(p => [p[0] + k * 0.1, p[1] + k]);
+
+function boatColor(ctx) {
+  // 船身
+  wash(ctx, HULL, linear(ctx, 0, 1066, 0, 1168, [[0, '#7a5a44'], [0.45, '#4c372c'], [1, '#221916']]), [388, 1066, 332, 102], { seed: 170, blot: 16, dark: '14,8,6', light: '200,160,120', la: 0.14, edge: 0.3 });
+  ctx.save(); ctx.clip(HULL);
+  for (const k of [16, 32, 48]) inkLine(ctx, plank(k), 2.2, { color: 'rgba(12,6,4,0.55)', taper: false, jitter: 0.3 });
+  inkLine(ctx, GUN.map(p => [p[0], p[1] + 4]), 3, { color: '#b79276', alpha: 0.7, taper: false });
+  glowDot(ctx, 470, 1110, 70, '255,210,150', 0.15);
+  ctx.restore();
+  // 船頭、船尾的積雪
+  for (const [a, b] of [[388, 446], [650, 722]]) inkLine(ctx, GUN.filter(p => p[0] >= a - 20 && p[0] <= b + 10).map(p => [p[0], p[1] - 2]), 10, { color: '#f4f8ff', jitter: 0.3 });
+  // 立桿與橫臂
+  inkSeg(ctx, MAST.x, MAST.bot, MAST.x, MAST.top, 8, { color: '#3a281d', taper: false });
+  inkSeg(ctx, MAST.x - 1.5, MAST.bot, MAST.x - 1.5, MAST.top + 6, 2.4, { color: '#8a6a50', taper: false });
+  inkLine(ctx, ARM, 6, { color: '#3a281d', taper: false });
+  for (const y of [1060, 1030, 1000]) inkSeg(ctx, MAST.x - 5, y, MAST.x + 5, y + 2, 3, { color: '#c9aa72' });
+  inkLine(ctx, ARM.map(p => [p[0], p[1] - 3]), 4, { color: '#f4f8ff', alpha: 0.95 });
+  ctx.strokeStyle = '#c9aa72'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(HOOK.x, HOOK.y + 2, 3.4, 0, TAU); ctx.stroke();
+  // 烏篷
+  wash(ctx, CANOPY, linear(ctx, 0, 1004, 0, 1106, [[0, '#4a3b30'], [0.5, '#2f251f'], [1, '#1d1614']]), [471, 1004, 184, 102], { seed: 171, blot: 14, dark: '8,4,2', light: '190,150,110', la: 0.12, edge: 0.3 });
+  ctx.save(); ctx.clip(CANOPY);
+  ctx.strokeStyle = 'rgba(150,118,84,0.42)'; ctx.lineWidth = 1.2;
+  for (let y = 1010; y < 1106; y += 5) { ctx.beginPath(); for (let x = 472; x < 656; x += 12) { ctx.moveTo(x + ((y / 5) % 2) * 6, y); ctx.lineTo(x + ((y / 5) % 2) * 6 + 7, y); } ctx.stroke(); }
+  for (const x of [498, 530, 563, 596, 628]) inkLine(ctx, [[x, 1010 + Math.abs(x - 563) * 0.5], [x + 1, 1060], [x, 1106]], 3.2, { color: 'rgba(14,8,4,0.7)', taper: false });
+  for (const y of [1040, 1078]) inkLine(ctx, [[472, y + 14], [563, y - 4], [654, y + 14]], 2.6, { color: 'rgba(14,8,4,0.6)', taper: false });
+  ctx.restore();
+  // 積雪（篷頂）
+  const top = ARCH.filter(p => p[1] < 1062), cap = top.map(p => [p[0], p[1] - 2]).concat(top.slice().reverse().map((p, i) => [p[0] + (i % 2 ? 2 : -2), p[1] + 5 + 14 * Math.sin(Math.PI * (1 - i / top.length)) + (i % 3) * 2]));
+  wash(ctx, pathFrom(cap), linear(ctx, 0, 1000, 0, 1046, [[0, '#ffffff'], [1, '#b8c8e6']]), [480, 1000, 168, 54], { seed: 172, blot: 5, light: '255,255,255', dark: '80,108,170', edge: 0.24 });
+  // 門洞
+  ctx.fillStyle = linear(ctx, 0, 1050, 0, 1106, [[0, '#0a0607'], [1, '#32211a']]); ctx.fill(DOORWAY);
+  glowDot(ctx, 557, 1096, 36, '210,130,70', 0.22);
+  wash(ctx, rectPath(516, 1038, 82, 11), linear(ctx, 0, 1038, 0, 1049, [[0, '#a68460'], [1, '#5c4430']]), [516, 1038, 82, 11], { seed: 173, blot: 3, edge: 0.3 });
+}
+function boatLines(ctx, major) {
+  knockout(ctx, HULL);
+  inkLine(ctx, GUN, 3.4); inkLine(ctx, KEEL, 3, { closed: false });
+  inkLine(ctx, [[388, 1066], [396, 1102]], 2.6);
+  for (const k of [16, 32, 48]) inkLine(ctx, plank(k).filter(p => p[0] > 420 && p[0] < 700), 1.6, { alpha: 0.8 });
+  if (!major) for (let i = 0; i < 10; i++) inkSeg(ctx, 430 + i * 28, 1098 + (i % 3) * 4, 432 + i * 28, 1130 + (i % 4) * 5, 1, { alpha: 0.55 });
+  inkSeg(ctx, MAST.x - 4, MAST.bot, MAST.x - 4, MAST.top, 2.2, { taper: false }); inkSeg(ctx, MAST.x + 4, MAST.bot, MAST.x + 4, MAST.top + 2, 2.2, { taper: false });
+  inkLine(ctx, ARM.map(p => [p[0], p[1] - 3]), 2); inkLine(ctx, ARM.map(p => [p[0], p[1] + 3]), 1.8);
+  inkRing(ctx, HOOK.x, HOOK.y + 2, 3.4, 3.4, 1.5);
+  knockout(ctx, CANOPY);
+  inkLine(ctx, ARCH, 3.2); inkSeg(ctx, 471, 1104, 655, 1104, 2.6);
+  if (!major) { for (const x of [498, 530, 596, 628]) inkLine(ctx, [[x, 1010 + Math.abs(x - 563) * 0.5], [x + 1, 1060], [x, 1104]], 1.2, { alpha: 0.7 }); for (const y of [1040, 1078]) inkLine(ctx, [[472, y + 14], [563, y - 4], [654, y + 14]], 1.2, { alpha: 0.7 }); }
+  knockout(ctx, DOORWAY); inkPoly(ctx, [[524, 1106], [524, 1076], [531, 1060], [557, 1050], [583, 1060], [590, 1076], [590, 1106]], 2.4);
+  boxLines(ctx, 516, 1038, 82, 11, 2);
+}
+
+/* 船頭燈籠：六角宮燈，紙面上寫「渡雪」 */
+const LAN = { cx: 366, top: 956, body: [340, 972, 52, 70], bot: 1042 };
+const LANT_SIL = (() => { const p = new Path2D(); p.rect(340, 972, 52, 70); p.addPath(pathFrom([[330, 972], [402, 972], [390, 958], [342, 958]])); p.rect(344, 1042, 44, 12); p.rect(360, 946, 12, 12); return p; })();
+const LANT_FONT = '700 24px "Noto Serif TC","Noto Serif CJK TC","Songti TC",serif';
+const LANT_BOX = [322, 936, 90, 156];
+function lanternColor(ctx) {
+  inkSeg(ctx, HOOK.x, HOOK.y + 4, HOOK.x, 958, 2.6, { color: '#c9aa72' });
+  wash(ctx, rectPath(340, 972, 52, 70), radial(ctx, 360, 1000, 4, 50, [[0, '#ffe29a'], [0.5, '#f0a548'], [1, '#b8561f']]), [340, 972, 52, 70], { seed: 180, blot: 6, light: '255,230,160', la: 0.25, edge: 0.22, dark: '90,30,10' });
+  ctx.save(); ctx.clip(rectPath(340, 972, 52, 70));
+  for (const x of [353, 366, 379]) { ctx.strokeStyle = 'rgba(90,34,10,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, 972); ctx.lineTo(x, 1042); ctx.stroke(); }
+  glowDot(ctx, 356, 990, 24, '255,240,190', 0.45);
+  ctx.restore();
+  ctx.fillStyle = '#3a1a10'; ctx.font = LANT_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('渡', 366, 993); ctx.fillText('雪', 366, 1021);
+  wash(ctx, pathFrom([[330, 972], [402, 972], [390, 958], [342, 958]]), linear(ctx, 0, 958, 0, 972, [[0, '#4a352a'], [1, '#1d130e']]), [330, 958, 72, 14], { seed: 181, blot: 3, edge: 0.3 });
+  ctx.fillStyle = '#c79a54'; ctx.fillRect(330, 970, 72, 2.6);
+  ctx.fillStyle = '#2a1b14'; ctx.fillRect(344, 1042, 44, 12); ctx.fillStyle = '#c79a54'; ctx.fillRect(344, 1042, 44, 2.4);
+  inkLine(ctx, [[340, 957], [366, 950], [392, 957]], 6, { color: '#f4f8ff', alpha: 0.95 });
+  inkSeg(ctx, 366, 1054, 366, 1062, 3, { color: '#c79a54' });
+  for (let i = -3; i <= 3; i++) inkLine(ctx, [[366 + i * 1.1, 1062], [366 + i * 2.4, 1070], [366 + i * 2.8, 1078]], 2, { color: i % 2 ? '#b8381f' : '#e0804a', jitter: 0.2 });
+}
+function lanternLines(ctx, major) {
+  inkSeg(ctx, HOOK.x, HOOK.y + 4, HOOK.x, 958, 1.6);
+  knockout(ctx, LANT_SIL);
+  boxLines(ctx, 340, 972, 52, 70, 2.8);
+  for (const x of [353, 366, 379]) inkSeg(ctx, x, 974, x, 1040, 1.4, { taper: false, alpha: major ? 0 : 0.9 });
+  knockout(ctx, rectPath(350, 980, 32, 52));
+  ctx.save(); ctx.fillStyle = INK; ctx.font = LANT_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('渡', 366, 993); ctx.fillText('雪', 366, 1021); ctx.restore();
+  inkPoly(ctx, [[330, 972], [402, 972], [390, 958], [342, 958]], 2.4); boxLines(ctx, 344, 1042, 44, 12, 2.2);
+  for (let i = -3; i <= 3; i += 2) inkLine(ctx, [[366 + i * 1.1, 1062], [366 + i * 2.4, 1070], [366 + i * 2.8, 1078]], 1.3);
+}
+
+/* 躲在篷下的狐狸 */
+const FOX_HEAD = [556, 1076, 20, 17];
+const FOX_EARS = [[[538, 1066], [540, 1040], [553, 1060]], [[560, 1060], [573, 1040], [575, 1068]]];
+const FOX_EYES = [[547, 1074], [566, 1074]];
+const FOX_TAIL = [[588, 1092], [604, 1100], [602, 1112], [582, 1118], [554, 1118], [538, 1113], [554, 1108], [580, 1107], [590, 1100]];
+const FOX_CHEST = [556, 1100, 17, 14];
+const FOX_BOX = [510, 1034, 100, 90];
+const FOX_SIL = (() => { const p = new Path2D(); p.addPath(ellipsePath(...FOX_HEAD)); FOX_EARS.forEach(e => p.addPath(pathFrom(e))); p.addPath(ellipsePath(...FOX_CHEST)); p.addPath(pathFrom(FOX_TAIL, { smoothCurve: true })); return p; })();
+function foxColor(ctx) {
+  const tail = pathFrom(FOX_TAIL, { smoothCurve: true });
+  wash(ctx, tail, linear(ctx, 0, 1092, 0, 1120, [[0, '#f2a050'], [1, '#c8672a']]), [536, 1090, 70, 30], { seed: 190, blot: 5, light: '255,210,140', dark: '120,50,16', edge: 0.2 });
+  ctx.save(); ctx.clip(tail); ctx.fillStyle = '#fff8ea'; ctx.fill(pathFrom([[540, 1104], [556, 1104], [556, 1124], [532, 1124]])); ctx.restore();
+  wash(ctx, ellipsePath(...FOX_CHEST), linear(ctx, 0, 1086, 0, 1114, [[0, '#fff8ea'], [1, '#d8c8aa']]), [538, 1086, 36, 28], { seed: 191, blot: 3, edge: 0.18 });
+  FOX_EARS.forEach((e, i) => {
+    ctx.fillStyle = '#e8873a'; ctx.fill(pathFrom(e));
+    const cx = (e[0][0] + e[1][0] + e[2][0]) / 3, cy = (e[0][1] + e[1][1] + e[2][1]) / 3;
+    ctx.fillStyle = '#2a1812'; ctx.fill(pathFrom([[lerp(cx, e[1][0], 0.5), lerp(cy, e[1][1], 0.5)], [lerp(cx, e[1][0], 1.0), e[1][1]], [lerp(cx, e[1][0], 0.7) + (i ? 4 : -4), lerp(cy, e[1][1], 0.7) + 2]]));
+    ctx.fillStyle = '#f0b8a8'; ctx.fill(pathFrom(e.map(p => [lerp(cx, p[0], 0.5), lerp(cy, p[1], 0.5) + 2])));
+  });
+  const head = ellipsePath(...FOX_HEAD);
+  wash(ctx, head, linear(ctx, 0, 1058, 0, 1094, [[0, '#f09a48'], [1, '#d97a34']]), [534, 1058, 44, 38], { seed: 192, blot: 4, light: '255,210,140', dark: '120,50,16', edge: 0.2 });
+  ctx.save(); ctx.clip(head);
+  ctx.fillStyle = '#fff8ea'; ctx.fill(pathFrom([[536, 1082], [546, 1086], [556, 1092], [566, 1086], [576, 1082], [572, 1094], [540, 1094]], { smoothCurve: true }));
+  ctx.restore();
+  FOX_EYES.forEach(([x, y]) => { ctx.fillStyle = '#f2b43a'; ctx.fill(ellipsePath(x, y, 4.4, 4.8)); ctx.fillStyle = '#1b1210'; ctx.fill(ellipsePath(x, y + 0.2, 1.5, 4)); ctx.fillStyle = '#fff'; ctx.fill(ellipsePath(x - 1.4, y - 1.8, 1.2, 1.2)); });
+  ctx.fillStyle = '#1b1210'; ctx.fill(ellipsePath(556, 1084, 3.2, 2.4));
+  for (const x of [544, 568]) { ctx.fillStyle = '#fff4de'; ctx.fill(ellipsePath(x, 1111, 8, 5)); ctx.fillStyle = '#3a2620'; ctx.fill(ellipsePath(x, 1114, 8, 3)); }
+}
+function foxLines(ctx, major) {
+  knockout(ctx, pathFrom(FOX_TAIL, { smoothCurve: true })); inkLine(ctx, FOX_TAIL, 2.4, { closed: true });
+  knockout(ctx, ellipsePath(...FOX_CHEST)); inkRing(ctx, ...FOX_CHEST, 2);
+  FOX_EARS.forEach(e => { knockout(ctx, pathFrom(e)); inkLine(ctx, e, 2.3, { sharp: true, closed: true }); });
+  knockout(ctx, ellipsePath(...FOX_HEAD)); inkRing(ctx, ...FOX_HEAD, 2.5);
+  FOX_EYES.forEach(([x, y]) => { inkRing(ctx, x, y, 4.4, 4.8, 1.5); ctx.fillStyle = INK; ctx.fill(ellipsePath(x, y + 0.2, 1.4, 3.6)); });
+  ctx.fillStyle = INK; ctx.fill(ellipsePath(556, 1084, 3.2, 2.4));
+  inkLine(ctx, [[550, 1089], [556, 1092], [562, 1089]], 1.2, { taper: false });
+  if (!major) for (const d of [-1, 1]) for (let i = 0; i < 3; i++) inkSeg(ctx, 556 + d * 10, 1084 + i * 3, 556 + d * 28, 1080 + i * 6, 0.9);
+  for (const x of [544, 568]) inkArc(ctx, x, 1111, 8, Math.PI * 0.95, Math.PI * 2.05, 1.5, { ry: 5 });
+}
+
+/* ---------- 零件、目標、世界（落雪、解凍、漂舟、點燈）、特效 ---------- */
+const BG_COLOR = [skyColor, mountainColor, shoreColor, riverColor, iceColor, landColor, pierColor, bankColor, reedColor, applyFade];
+const BG_LINES = [skyLines, shoreLines, riverLines, iceLines, landLines, pierLines, bankLines, applyFade];
+const PARTS = [
+  { id: 'bg', bbox: [0, 0, DW, DH], isStatic: true, color: ctx => BG_COLOR.forEach(f => f(ctx)), lines: (ctx, m) => BG_LINES.forEach(f => f(ctx, m)) },
+  { id: 'cloud', bbox: CLOUD_BOX, color: cloudColor, lines: cloudLines },
+  { id: 'boat', bbox: BOAT_BOX, color: boatColor, lines: boatLines },
+  { id: 'rope', bbox: ROPE_BOX, color: ropeColor, lines: ropeLines },
+  ...ICE_SPEC.map(g => ({ id: g.id, bbox: g.bbox, color: iceColorOf(g), lines: iceLinesOf(g) })),
+  { id: 'lantern', bbox: LANT_BOX, color: lanternColor, lines: lanternLines },
+  { id: 'fox', bbox: FOX_BOX, color: foxColor, lines: foxLines },
+];
+const TG = {
+  cloud: { part: 'cloud', sil: CLOUD_SIL, box: [158, 170, 560, 214], step: 15, name: '雪雲' },
+  rope: { part: 'rope', sil: ROPE_SIL, box: ROPE_BOX, step: 7, name: '船繩' },
+  boat: { part: 'boat', sil: BOAT_SIL, box: [386, 1000, 336, 142], step: 13, name: '小舟', maxY: WATERLINE },
+  lantern: { part: 'lantern', sil: LANT_SIL, box: [328, 952, 72, 104], step: 8, name: '燈籠' },
+  fox: { part: 'fox', sil: FOX_SIL, box: [534, 1038, 74, 84], step: 6, name: '狐狸', secret: true },
+  lodge: { part: 'bg', sil: rectPath(-10, 880, 500, 320), box: [-10, 880, 500, 320], step: 24, name: '渡口', follow: 'lantern', soft: true },
+};
+ICE_SPEC.forEach(g => (TG[g.id] = { part: g.id, sil: iceSil(g), box: [g.gx - 22, g.y - 4, 46, 50], step: 5, name: '冰柱', follow: 'rope' }));
+
+const FOX_C = { x: 556, y: 1092 }, BOAT_C = { x: 555, y: 1110 }, POST = { x: 274, y: 1010 }, BOW = { x: 398, y: 1081 };
+const PIVOT = { cloud: { px: 450, py: 300 }, boat: { px: BOAT_C.x, py: BOAT_C.y }, rope: { px: POST.x, py: POST.y }, lantern: { px: HOOK.x, py: HOOK.y }, fox: { px: FOX_C.x, py: FOX_C.y } };
+ICE_SPEC.forEach(g => (PIVOT[g.id] = { px: g.gx, py: g.y }));
+const SPARK_SPOTS = [[300, 1048], [338, 1050], [560, 1008], [604, 1014], [128, 888], [186, 904], [540, 1264], [700, 1266], [780, 1246], [90, 1332], [420, 1354], [690, 1380], [630, 1004], [150, 960], [60, 1000], [820, 1020], [470, 1090], [680, 1086]];
+const inRiver = (x, y) => y > 940 && y < 1236 && !(x < 262 && y < 1176);
+
+let flakeSprite = null;
+const flake = () => {
+  if (flakeSprite) return flakeSprite;
+  const c = makeCanvas(32, 32), g = get2d(c);
+  g.fillStyle = radial(g, 16, 16, 0, 16, [[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.8)'], [1, 'rgba(255,255,255,0)']]);
+  g.fillRect(0, 0, 32, 32);
+  return (flakeSprite = c);
+};
+const follow = (part, pivot, lead, extra = {}) => {
+  const [x, y] = xfPoint(lead, pivot.px, pivot.py), f = part.xf;
+  f.px = pivot.px; f.py = pivot.py; f.tx = x - pivot.px + (extra.dx || 0); f.ty = y - pivot.py + (extra.dy || 0);
+  f.rot = lead.rot + (extra.rot || 0); f.sc = lead.sc * (extra.sc || 1); f.al = extra.al === undefined ? 1 : extra.al;
+};
+
+const SF = {
+  back(g, W) {
+    const L = W.amt.light;
+    if (L < 0.001) return;
+    const t = W.t;
+    g.save();
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgba(255,176,86,${0.7 * L})`; g.fillRect(...WIN);
+    g.globalCompositeOperation = 'screen';
+    glowDot(g, WIN[0] + WIN[2] / 2, WIN[1] + WIN[3] / 2, 74, '255,172,70', 0.5 * L);
+    g.save(); g.translate(130, 1050); g.scale(4.4, 0.5); glowDot(g, 0, 0, 52, '255,176,86', 0.4 * L); g.restore();
+    // 水面上的燈影
+    g.lineCap = 'round';
+    const bx = 366 + World.sn.boatDx;
+    for (let i = 0; i < 12; i++) {
+      const y = 1160 + i * 9 + Math.sin(i * 7) * 3, wob = Math.sin(t * 1.7 + i * 1.6) * (3 + i * 0.7), half = (30 - i * 1.6) * (0.65 + 0.35 * Math.sin(t * 2.4 + i * 2.1));
+      g.strokeStyle = `rgba(255,178,92,${L * 0.55 * (1 - i / 12)})`; g.lineWidth = 3.2;
+      strokePts(g, [[bx + wob - half, y], [bx + wob + half, y + 1]]);
+    }
+    g.restore();
+  },
+
+  water(g, W) {
+    const S = W.sn, amp = smooth(0, 1, W.amt.spin), t = W.t;
+    g.save(); g.lineCap = 'round';
+    if (W.awake.boat) for (let k = 0; k < 3; k++) {
+      const ph = (t * 0.3 + k / 3) % 1, a = (1 - ph) * (0.12 + 0.34 * amp);
+      g.strokeStyle = `rgba(214,232,250,${a})`; g.lineWidth = 1.8;
+      g.beginPath(); g.ellipse(BOAT_C.x + S.boatDx, WATERLINE + 6, 168 + ph * 46, 7 + ph * 8, 0, Math.PI * 1.02, Math.PI * 1.98); g.stroke();
+      g.beginPath(); g.ellipse(BOAT_C.x + S.boatDx, WATERLINE + 6, 168 + ph * 46, 7 + ph * 8, 0, Math.PI * 0.02, Math.PI * 0.98); g.stroke();
+    }
+    for (const o of S.ripples) {
+      const u = o.t / 0.95, rx = 3 + o.r * Math.sqrt(u);
+      g.strokeStyle = `rgba(222,238,252,${0.6 * (1 - u)})`; g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(o.x, o.y, rx, rx * 0.32, 0, 0, TAU); g.stroke();
+    }
+    for (const s of S.shards) {
+      const a = 1 - s.t / s.life;
+      g.fillStyle = `rgba(236,246,255,${0.95 * a})`; g.beginPath();
+      g.moveTo(s.x, s.y - s.r); g.lineTo(s.x + s.r * 0.6, s.y); g.lineTo(s.x, s.y + s.r * 0.9); g.lineTo(s.x - s.r * 0.6, s.y); g.fill();
+    }
+    g.restore();
+  },
+
+  foxLids(g, W) {
+    if (!(W.awake.fox && W.sn.blink > 0)) return;
+    const f = Engine.byId.fox.xf;
+    FOX_EYES.forEach(([ex, ey]) => {
+      const [x, y] = xfPoint(f, ex, ey);
+      g.fillStyle = '#e6853a'; g.fill(ellipsePath(x, y, 5.6, 5.8));
+      g.strokeStyle = INK; g.lineWidth = 1.8; g.lineCap = 'round';
+      g.beginPath(); g.arc(x, y - 2, 4.4, 0.3, Math.PI - 0.3); g.stroke();
+    });
+  },
+
+  snow(g, W) {
+    const S = W.sn, spr = flake();
+    g.save();
+    for (const f of S.flakes) { g.globalAlpha = Math.min(1, 0.4 + f.r * 0.2); const d = f.r * 2.2; g.drawImage(spr, f.x - d, f.y - d, d * 2, d * 2); }
+    g.globalCompositeOperation = 'lighter';
+    for (const s of S.sparks) {
+      const u = s.t / s.life, a = Math.sin(Math.PI * u), r = s.r * (0.5 + 0.7 * a);
+      g.fillStyle = `rgba(255,252,236,${0.85 * a})`; g.beginPath();
+      g.moveTo(s.x, s.y - r * 2); g.quadraticCurveTo(s.x, s.y, s.x + r * 2, s.y); g.quadraticCurveTo(s.x, s.y, s.x, s.y + r * 2); g.quadraticCurveTo(s.x, s.y, s.x - r * 2, s.y); g.quadraticCurveTo(s.x, s.y, s.x, s.y - r * 2); g.fill();
+    }
+    g.restore();
+  },
+
+  glow(g, full, W) {
+    const light = W.amt.light;
+    if (light < 0.001) return;
+    const t = W.t, breath = 0.9 + 0.08 * Math.sin(t * 1.65) + 0.035 * Math.sin(t * 7.1) * Math.sin(t * 2.9);
+    const [x, y] = xfPoint(Engine.byId.lantern.xf, 366, 1008);
+    g.save();
+    g.fillStyle = radial(g, x, y, 200, 1100, [[0, 'rgba(24,30,76,0)'], [0.45, `rgba(24,30,76,${0.1 * light})`], [1, `rgba(14,18,54,${0.3 * light})`]]);
+    g.fillRect(...full);
+    g.globalCompositeOperation = 'screen';
+    g.fillStyle = radial(g, x, y, 0, 290, [[0, `rgba(255,170,76,${0.55 * light * breath})`], [0.3, `rgba(255,142,56,${0.26 * light * breath})`], [1, 'rgba(255,120,40,0)']]);
+    g.fillRect(x - 290, y - 290, 580, 580);
+    g.save(); g.translate(x, y); g.rotate(W.sn.swing.a); g.scale(1, 1.2); glowDot(g, 0, -2, 52, '255,210,124', 0.5 * light * breath); g.restore();
+    g.restore();
+    const f = Engine.byId.lantern.xf;
+    g.save();
+    g.translate(f.px + f.tx, f.py + f.ty); g.rotate(f.rot); g.scale(f.sc, f.sc); g.translate(-f.px, -f.py);
+    g.fillStyle = `rgba(86,26,6,${0.7 * light})`; g.font = LANT_FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('渡', 366, 993); g.fillText('雪', 366, 1021);
+    g.restore();
+  },
+};
+
+const sceneWorld = {
+  reset(W) {
+    W.sn = { flakes: [], ripples: [], shards: [], sparks: [], spawn: 0, sparkT: 1.5, hit: ICE_SPEC.map(() => false), rockA: 0, rockV: 0, creakT: 3, blink: 0, nextBlink: 2.4, boatDx: 0,
+      swing: { a: 0, v: 0, w: TAU / 1.7, k: 0.3 } };
+    Engine.parts.forEach(p => { if (PIVOT[p.id]) Object.assign(p.xf, PIVOT[p.id], { al: 1 }); });
+  },
+
+  update(W, dt) {
+    const S = W.sn, t = W.t, A = W.awake, E = Engine.byId;
+    // ── 落雪 ──
+    const snow = W.amt.rain, tilt = W.tilt.x, wind = -16 + tilt * 80 + Math.sin(t * 0.4) * 12 * snow;
+    S.spawn += dt * snow * (W.calm ? 20 : 44);
+    const spread = smooth(0, 9, W.link.rain);
+    while (S.spawn >= 1) {
+      S.spawn -= 1;
+      if (S.flakes.length > 560) continue;
+      const x = lerp(190 + Math.random() * 520, 10 + Math.random() * 900, spread * (Math.random() < 0.8 ? 1 : 0.25)), r = 1.1 + Math.pow(Math.random(), 2) * 2.7;
+      S.flakes.push({ x, y: 362 + Math.random() * 30, vy: 46 + r * 20 + Math.random() * 22, r, ph: Math.random() * TAU, sw: 8 + Math.random() * 16, stop: 980 + Math.random() * 450 });
+    }
+    let n = 0;
+    for (const f of S.flakes) {
+      f.y += f.vy * dt; f.x += (wind * (0.5 + f.r * 0.2) + Math.sin(t * 1.2 + f.ph) * f.sw) * dt;
+      if (f.y < f.stop) { S.flakes[n++] = f; continue; }
+      if (inRiver(f.x, f.y) && Math.random() < 0.16) {
+        S.ripples.push({ x: f.x, y: f.y, t: 0, r: 7 + Math.random() * 8 });
+        if (Math.random() < 0.2) Sound.snowLand('water', 1, { pan: clamp((f.x / DW - 0.5) * 1.6, -0.85, 0.85) });   // 雪片融進水裡的那一下，聲音跟漣漪一起
+      }
+    }
+    S.flakes.length = n;
+    const age = (list, life) => { let k = 0; for (const o of list) { o.t += dt; if (o.t < (life || o.life)) list[k++] = o; } list.length = k; };
+    age(S.ripples, 0.95); age(S.sparks);
+    for (const s of S.shards) { s.vy += 900 * dt; s.x += s.vx * dt; s.y += s.vy * dt; }
+    age(S.shards);
+    if (snow > 0.35) {   // 雪面上偶爾閃一下
+      S.sparkT -= dt;
+      if (S.sparkT <= 0) {
+        S.sparkT = 0.35 + Math.random() * 0.7;
+        const p = SPARK_SPOTS[Math.floor(Math.random() * SPARK_SPOTS.length)];
+        S.sparks.push({ x: p[0] + (Math.random() - 0.5) * 24, y: p[1] + (Math.random() - 0.5) * 12, t: 0, life: 1.1 + Math.random() * 0.8, r: 2 + Math.random() * 2.4 });
+        if (Math.random() < 0.18) Sound.sparkle();
+      }
+    }
+
+    // ── 小舟：被冰鎖住時只輕輕晃，解凍後慢慢漂 ──
+    const amp = A.boat ? 0.2 + 0.8 * W.amt.spin : 0;
+    S.rockV += (-52 * S.rockA - 2.4 * S.rockV) * dt; S.rockA += S.rockV * dt;
+    const dx = amp * (10 * Math.sin(t * 0.33) + 4 * Math.sin(t * 0.71 + 2)), bob = amp * (2.6 * Math.sin(t * 1.25) + 1.1 * Math.sin(t * 2.7 + 1));
+    const roll = amp * (0.016 * Math.sin(t * 0.95 + 0.5) + 0.006 * Math.sin(t * 2.1)) + S.rockA;
+    const pop = id => { const s = t - (W.since[id] ?? -99); return s >= 0 && s < 0.7 ? 1 + 0.04 * Math.sin(Math.PI * s / 0.7) : 1; };
+    const bf = E.boat.xf;
+    Object.assign(bf, { px: BOAT_C.x, py: BOAT_C.y, tx: dx, ty: bob, rot: roll, sc: pop('boat'), al: 1 });
+    S.boatDx = dx;
+    follow(E.fox, PIVOT.fox, bf, { sc: 1 + (A.fox ? Math.sin(t * 1.9) * 0.012 : 0) });
+    // 繩：一端在繫船柱，另一端跟著船頭
+    const [bx, by] = xfPoint(bf, BOW.x, BOW.y), v0 = [BOW.x - POST.x, BOW.y - POST.y], v1 = [bx - POST.x, by - POST.y];
+    const rf = E.rope.xf;
+    Object.assign(rf, PIVOT.rope, { rot: Math.atan2(v1[1], v1[0]) - Math.atan2(v0[1], v0[0]), sc: Math.hypot(...v1) / Math.hypot(...v0), tx: 0, ty: 0, al: 1 });
+    if (A.rope && W.on.flow) rf.rot += Math.sin(t * 1.1) * 0.006 * amp;
+
+    // ── 冰柱：一組一組斷落 ──
+    const thaw = W.on.flow ? Math.max(0, W.link.flow - SCENE.delay.flow) : -1;
+    ICE_SPEC.forEach((g, i) => {
+      const part = E[g.id], s = thaw - i * 0.55, dist = 1112 - g.y;
+      follow(part, PIVOT[g.id], rf);
+      if (s < 0) return;
+      const fall = Math.min(dist + 14, 0.5 * 980 * s * s), hitT = Math.sqrt(2 * dist / 980);
+      part.xf.ty += fall; part.xf.rot += (i % 2 ? 1 : -1) * 0.35 * smooth(0, 0.4, s);
+      part.xf.al = 1 - smooth(hitT, hitT + 0.22, s);
+      if (s >= hitT && !S.hit[i]) {
+        S.hit[i] = true;
+        if (thaw < 30) {
+          const [px, py] = xfPoint(rf, g.gx, g.y);
+          for (let k = 0; k < 9; k++) S.shards.push({ x: px + (Math.random() - 0.5) * 16, y: 1108, vx: (Math.random() - 0.5) * 120, vy: -90 - Math.random() * 120, r: 2 + Math.random() * 2.2, t: 0, life: 0.7 });
+          S.ripples.push({ x: px, y: 1112, t: 0, r: 26 });
+          Sound.tinkle(0.8);
+        }
+      }
+    });
+    if (!W.on.flow) S.hit.fill(false);
+
+    // ── 燈籠：掛在船桿上，隨船動，自己也擺 ──
+    const sw = S.swing, live = A.lantern;
+    if (!live) { sw.a = 0; sw.v = 0; }
+    else {
+      const wind2 = snow * (Math.sin(t * 0.6) * 0.5 + Math.sin(t * 1.7 + 2) * 0.35), goal = clamp(-tilt * sw.k, -0.42, 0.42);
+      const acc = -sw.w * sw.w * (sw.a - goal) - 0.85 * sw.v + wind2 * 0.22 + (W.calm ? 0 : Math.sin(t * 1.3 + sw.w) * 0.04) - S.rockV * 0.5;
+      sw.v += acc * dt; sw.a = clamp(sw.a + sw.v * dt, -0.5, 0.5);
+    }
+    follow(E.lantern, PIVOT.lantern, bf, { rot: sw.a, sc: live ? pop('lantern') : 1 });
+
+    // ── 雪雲 ──
+    const cf = E.cloud.xf;
+    if (A.cloud) { const e = smooth(0, 3, t - (W.since.cloud ?? t)); cf.tx = Math.sin(t * 0.23) * 9 * e; cf.ty = Math.sin(t * 0.52) * 4 * e; cf.sc = pop('cloud'); }
+
+    // ── 狐狸眨眼、船的吱嘎聲 ──
+    if (A.fox) { S.nextBlink -= dt; if (S.nextBlink <= 0) { S.blink = 0.2; S.nextBlink = 2.4 + Math.random() * 4; } S.blink = Math.max(0, S.blink - dt); }
+    if (A.boat && amp > 0.5) { S.creakT -= dt; if (S.creakT <= 0) { S.creakT = 3.2 + Math.random() * 3.6; Sound.creak(0.5 + 0.5 * amp); } }
+  },
+
+  poke(x, y) {
+    const near = (id, cx, cy, r) => { const [lx, ly] = invXfPoint(Engine.byId[id].xf, x, y); return Math.hypot(lx - cx, ly - cy) < r; };
+    const S = World.sn;
+    if (World.awake.lantern && near('lantern', 366, 1010, 64)) { S.swing.v += (x < 366 ? -1 : 1) * 1.3; Sound.chime(0.7); return; }
+    if (World.awake.boat && near('boat', 560, 1070, 150)) { S.rockV += (x < 560 ? -1 : 1) * 0.42; Sound.creak(0.9); }
+  },
+
+  drawLive(g, opt = {}) {
+    const E = Engine.byId, W = World;
+    SF.back(g, W);
+    g.save(); g.beginPath(); g.rect(0, 0, DW, WATERLINE + 2); g.clip(); View.drawPart(g, E.boat); g.restore();
+    g.save(); g.beginPath(); g.rect(0, WATERLINE + 2, DW, 90); g.clip(); g.globalAlpha = 0.26; View.drawPart(g, E.boat); g.restore();
+    SF.water(g, W);
+    View.drawPart(g, E.fox); SF.foxLids(g, W);
+    View.drawPart(g, E.rope);
+    for (const gr of ICE_SPEC) View.drawPart(g, E[gr.id]);
+    View.drawPart(g, E.lantern);
+    View.drawPart(g, E.cloud);
+    FX.glints(g);
+    SF.snow(g, W);
+    if (opt.reveal) { g.globalAlpha = 0.5; Engine.parts.forEach(p => g.drawImage(p.art.line, p.x, p.y, p.pw / Engine.S, p.ph / Engine.S)); g.globalAlpha = 1; }
+    Ghosts.draw(g);
+    SF.glow(g, opt.full || [0, 0, DW, DH], W);
+  },
+};
+
+return {
+  id: 'snow', name: '雪夜渡口', next: 'tea', windowFade: '雪聲漸漸遠了', partDefs: PARTS, targets: TG, mainIds: ['cloud', 'rope', 'boat', 'lantern'], awakeIds: ['cloud', 'rope', 'boat', 'lantern', 'fox'],
+  chain: ['cloud', 'rope', 'boat', 'lantern'], delay: { rain: 0.9, flow: 1.8, spin: 1.5, light: 2.9 }, rate: { rain: 0.36, flow: 0.7, spin: 0.35, light: 0.5 },
+  seals: [['cloud', '雲'], ['rope', '繩'], ['boat', '舟'], ['lantern', '燈'], ['fox', '狐']],
+  pivot: PIVOT, companions: { rope: ICE_SPEC.map(g => g.id) }, reveal: { id: 'lodge', origin: [366, 1010] },
+  waitHint: {
+    rope: ['船繩醒了，在等一場雪', w => !w.awake.cloud],
+    boat: ['小舟醒了，在等繩上的冰化開', w => !(w.awake.cloud && w.awake.rope)],
+    lantern: ['燈籠掛好了，等小舟漂起來才點得亮', w => !(w.awake.cloud && w.awake.rope && w.awake.boat)],
+  },
+  melody: { cloud: [293.66, 392, 440], rope: [329.63, 440, 523.25], boat: [261.63, 392, 440], lantern: [392, 523.25, 659.25, 880] },
+  partAt: () => [['fox', FOX_SIL], ['lantern', LANT_SIL], ['rope', ROPE_SIL], ['boat', BOAT_SIL], ['cloud', CLOUD_SIL]],
+  stamp: '聽雪', finishTitle: '雪夜渡口醒了', finishText: '雪落在紙上的樣子，是你一筆一筆拓出來的。', windowChip: '開小窗聽雪', windowTitle: '雪聲小窗', windowVerb: '聽雪',
+  doneNames: '雲、船繩、小舟、燈籠',
+  ambient: W => [W.amt.rain, Math.max(W.amt.flow * 0.45, W.amt.spin)],
+  busy: W => W.sn && (W.sn.flakes.length > 0 || W.sn.shards.length > 0 || W.sn.ripples.length > 0 || W.sn.sparks.length > 0),
+  mix: { volRain: '落雪輕響與風息', volWater: '流水與冰裂', volChime: '冰晶與燈籠小鈴', volCat: '狐狸' },
+  mixPreview: { volRain: 'snow', volWater: 'river', volChime: 'sparkle', volCat: 'fox' },
+  soundTests: [['crayon', '蠟筆摩擦'], ['charcoal', '炭筆摩擦'], ['gold', '金箔摩擦'], ['finger', '指尖摩擦'], ['ridge', '藏線輕響'], ['snow', '落雪風聲'], ['snowWater', '雪落水面'], ['snowRoof', '雪落屋簷'], ['snowGround', '雪落雪地'], ['snowBoat', '雪落船篷浮冰'], ['river', '流水'], ['tinkle', '冰柱落水'], ['creak', '船身吱嘎'], ['sparkle', '冰晶閃光'], ['bell', '甦醒鈴音'], ['ignite', '點亮燈籠'], ['finale', '完成和弦'], ['fox', '狐狸']],
+  secretText: W => (W.amt.rain > 0.2 ? '雪夜裡，篷下有隻狐狸在躲雪' : '找到一隻躲在船篷下的狐狸'),
+  onLink(k) { if (k === 'light') Sound.ignite(); else if (k === 'spin') Sound.creak(1); },
+  onSecret() { Sound.fox(); },
+  world: sceneWorld,
+  drawLive: (g, opt) => sceneWorld.drawLive(g, opt),
+};
+})();
+
+/* ---------- 場景：兩張畫共用同一套拓印引擎 ---------- */
+const SCENES = {};
+const SCENE_ORDER = ['tea', 'snow'];
+let SCENE = null;
+const Scene = {
+  use(id) {
+    const sc = SCENES[id] || SCENES.tea;
+    SCENE = sc;
+    PART_DEFS.length = 0; PART_DEFS.push(...sc.partDefs);
+    for (const k of Object.keys(TARGETS)) delete TARGETS[k];
+    Object.assign(TARGETS, sc.targets);
+    MAIN_IDS.length = 0; MAIN_IDS.push(...sc.mainIds);
+    AWAKE_IDS.length = 0; AWAKE_IDS.push(...sc.awakeIds);
+    return sc;
+  },
+};
+SCENES.tea = {
+  id: 'tea', name: '雨夜茶屋', next: 'snow',
+  partDefs: PART_DEFS.slice(), targets: { ...TARGETS }, mainIds: MAIN_IDS.slice(), awakeIds: AWAKE_IDS.slice(),
+  chain: ['cloud', 'eaves', 'wheel', 'lantern'], delay: LINK_DELAY, rate: LINK_RATE,
+  seals: [['cloud', '雲'], ['eaves', '簷'], ['wheel', '輪'], ['lantern', '燈'], ['cat', '貓']],
+  pivot: PIVOT, companions: { eaves: ['furin'] }, reveal: { id: 'house', origin: [LANTERN.cx, LANTERN.cy] },
+  waitHint: WAIT_HINT, melody: MELODY,
+  partAt: () => [['cat', CAT_SIL], ['lantern', LANTERN_SIL], ['furin', FURIN_SIL], ['wheel', TARGETS.wheel.sil], ['cloud', CLOUD_SIL]],
+  stamp: '聽雨', finishTitle: '雨夜茶屋醒了', finishText: '這一張的濃淡，是你一筆一筆拓出來的。', windowChip: '開小窗聽雨', windowTitle: '雨聲小窗', windowFade: '雨聲漸漸遠了', windowVerb: '聽雨',
+  doneNames: '雲、屋簷、水車、燈籠',
+  ambient: W => [W.amt.rain, W.amt.spin], busy: () => false,
+  mix: null, mixPreview: null, soundTests: SOUND_TESTS,
+  secretText: W => (W.amt.rain > 0.2 ? '簷下有貓躲雨' : '找到一隻躲在廊下的貓'),
+  onLink(k) { if (k === 'light') Sound.ignite(); },
+  onSecret() { Sound.mew(); },
+  world: {
+    reset() {},
+    update(W, dt) {
+      const t = W.t, A = W.awake, E = Engine.byId;
+
+    W.updateMotion(dt);
+    W.updateRain(dt);
+
+    const pop = id => { const s = t - (W.since[id] ?? -99); return s >= 0 && s < 0.7 ? 1 + 0.04 * Math.sin(Math.PI * s / 0.7) : 1; };
+    const ease = id => smooth(0, 3, t - (W.since[id] ?? t));
+    if (A.cloud) { E.cloud.xf.tx = Math.sin(t * 0.23) * 9 * ease('cloud'); E.cloud.xf.ty = Math.sin(t * 0.52) * 4 * ease('cloud'); E.cloud.xf.sc = pop('cloud'); }
+    if (A.wheel) { E.wheel.xf.rot = W.wheelA + W.rock; E.wheel.xf.sc = pop('wheel'); }
+    if (A.lantern) { E.lantern.xf.rot = W.swing.lantern.a; E.lantern.xf.sc = pop('lantern'); }
+    if (A.eaves) E.furin.xf.rot = W.swing.furin.a;
+    if (A.cat) E.cat.xf.sc = pop('cat') * (1 + Math.sin(t * 1.9) * 0.012);
+    },
+    poke(x, y) {
+    const near = (id, cx, cy, r) => { const [lx, ly] = invXfPoint(Engine.byId[id].xf, x, y); return Math.hypot(lx - cx, ly - cy) < r; };
+    if (World.awake.lantern && near('lantern', LANTERN.cx, LANTERN.cy, 80)) World.poke('lantern', x < LANTERN.cx ? -1 : 1);
+    else if (World.awake.eaves && near('furin', 566, 882, 62)) World.poke('furin', x < 566 ? -1 : 1);
+    },
+  },
+  drawLive(g, opt = {}) {
+    const E = Engine.byId;
+    FX.back(g);
+    g.save(); g.beginPath(); g.rect(0, 0, DW, WATERLINE + 5); g.clip(); View.drawPart(g, E.wheel); g.restore();
+    g.save(); g.beginPath(); g.rect(0, WATERLINE + 5, DW, 60); g.clip(); g.globalAlpha = 0.26; View.drawPart(g, E.wheel); g.restore();
+    FX.water(g);
+    for (const id of ['cloud', 'furin', 'lantern', 'cat']) View.drawPart(g, E[id]);
+    FX.catLids(g);
+    FX.glints(g);
+    FX.weather(g);
+    if (opt.reveal) { g.globalAlpha = 0.5; Engine.parts.forEach(p => g.drawImage(p.art.line, p.x, p.y, p.pw / Engine.S, p.ph / Engine.S)); g.globalAlpha = 1; }
+    Ghosts.draw(g);
+    FX.glow(g, opt.full || [0, 0, DW, DH]);
+  },
+};
+SCENES.snow = SNOW;
+
 const App = {
   state: 'boot',   // boot | ready | loading | play | album | window
   medium: 'crayon', dirty: true, reveal: false, fps: 0, renderMs: 0, stamps: [], lastT: 0, lastVersion: -1, lastTilt: '', skip: false,
@@ -3442,19 +4674,22 @@ const App = {
     View.init(canvas);
     applyParams();
     this.fit();
+    Scene.use(Store.get('scene', 'tea'));
     UI.init(); Panel.init(); Gallery.init(); WindowMode.init(); Input.bind(canvas);
     this.bindStart();
     this.bindPage();
     this.paintBlank();
     await new Promise(res => requestAnimationFrame(() => setTimeout(res, 30)));   // 先讓開場畫面出現
-    Engine.init(clamp(View.scale * View.dpr, 0.8, 1.15));
+    this.S = clamp(View.scale * View.dpr, 0.8, 1.15);
+    Engine.init(this.S);
     Tracker.init();
     World.calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    Sound.useScene(SCENE.id);
     World.reset();
     World.hooks = {
       awaken: id => this.onAwaken(id),
       hint: text => { if (this.state === 'play') UI.toast(text, 3800); },
-      link: k => { if (k === 'light') Sound.ignite(); },
+      link: k => { if (SCENE.onLink) SCENE.onLink(k); },
       finish: () => this.onFinish(),
     };
     Tilt.onChange = state => {
@@ -3538,24 +4773,25 @@ const App = {
     this.wipe();
     this.kept = null;
     clearTimeout(this.saveTimer);
-    Store.remove('progress');
+    Store.remove(this.progressKey());
     UI.showFinish(false);
     UI.chip('chipTilt', false);
     UI.refreshSeals();
     this.dirty = true;
   },
 
-  snapshot() { return { v: 1, log: Strokes.log, awake: { ...World.awake }, kept: this.kept, at: Date.now() }; },
+  progressKey(id = SCENE.id) { return id === 'tea' ? 'progress' : 'progress.' + id; },
+  snapshot() { return { v: 1, scene: SCENE.id, log: Strokes.log, awake: { ...World.awake }, kept: this.kept, at: Date.now() }; },
   readProgress() {
-    const p = Store.get('progress');
+    const p = Store.get(this.progressKey());
     return p && Array.isArray(p.log) && p.log.length ? p : null;
   },
   saveNow() {
     clearTimeout(this.saveTimer);
     // 還沒讀完上次進度，或正在翻舊作時，不能覆蓋手上那張
     if (this.stash || this.state === 'boot' || this.state === 'ready' || this.state === 'loading') return;
-    if (!Strokes.log.length) { Store.remove('progress'); return; }
-    if (!Store.set('progress', this.snapshot()) && !this.warned) { this.warned = true; UI.toast('這個瀏覽器沒辦法自動存檔', 3800); }
+    if (!Strokes.log.length) { Store.remove(this.progressKey()); return; }
+    if (!Store.set(this.progressKey(), this.snapshot()) && !this.warned) { this.warned = true; UI.toast('這個瀏覽器沒辦法自動存檔', 3800); }
   },
   saveSoon(ms = 900) { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveNow(), ms); },
 
@@ -3563,6 +4799,7 @@ const App = {
   async restoreStash() {
     const s = this.stash;
     if (!s) return;
+    if ((s.scene || 'tea') !== SCENE.id) { UI.toast('收回手上那張…', 60000); await this.enterScene(s.scene || 'tea'); }
     await this.load(s, '收回手上那張…');
     this.kept = s.kept;
     this.stash = null;
@@ -3572,16 +4809,49 @@ const App = {
     this.dirty = true;
   },
 
+  /* ---- 換場景：重建零件與世界。呼叫前先把目前這張存好 ---- */
+  async enterScene(id) {
+    Input.cancel(); Strokes.end(); UI.hideToast();
+    Scene.use(id);
+    this.state = 'loading';
+    await new Promise(res => requestAnimationFrame(() => setTimeout(res, 30)));   // 先讓提示出現，再做吃力的算圖
+    Engine.init(this.S);
+    Tracker.init();
+    Strokes.reset(); Ghosts.list = []; View.beacon = null; View.backKey = '';
+    World.reset();
+    Sound.useScene(id);
+    UI.buildSeals(); UI.applyScene(); Panel.buildScene();
+    this.kept = null; this.pendingFinish = false;
+    UI.showFinish(false); UI.chip('chipTilt', false);
+    this.prebuild(this.medium);
+    this.dirty = true;
+  },
+  async switchScene(id) {
+    if (!SCENES[id] || id === SCENE.id || (this.state !== 'play' && this.state !== 'album')) return;
+    this.saveNow();
+    Gallery.close(); Panel.toggle(false);
+    UI.toast('換一張紙…', 60000);
+    await this.enterScene(id);
+    Store.set('scene', id);
+    const p = this.readProgress();
+    if (p) { await this.load(p, null); this.kept = p.kept || null; }
+    this.state = 'play';
+    UI.hideToast(); UI.refreshSeals(); UI.chip('chipWindow', World.finished);
+    if (World.awake.lantern) this.offerTilt();
+    UI.toast(p ? `接著拓《${SCENE.name}》` : `《${SCENE.name}》：用指尖塗抹，找紙下藏著的線`, 3200);
+    this.dirty = true;
+  },
+
   /* ---- 事件回饋 ---- */
   onAwaken(id) {
     UI.refreshSeals(id);
     const buzz = Params.vibMs > 0 || Params.ridgeMs > 0;
-    if (id === 'cat') {
-      Sound.mew(); Sound.purr();
-      UI.toast(World.amt.rain > 0.2 ? '簷下有貓躲雨' : '找到一隻躲在廊下的貓', 3800);
+    if (TARGETS[id].secret) {
+      SCENE.onSecret();
+      UI.toast(SCENE.secretText(World), 3800);
       if (buzz) Haptics.pattern([18, 90, 18, 90, 18]);
     } else {
-      Sound.melody(MELODY[id]);
+      Sound.melody(SCENE.melody[id]);
       if (buzz) Haptics.pattern([24, 60, 36]);
     }
     if (id === 'lantern') {
@@ -3679,7 +4949,7 @@ const App = {
 };
 
 /* 測試用的把手 */
-window.__zj = { App, Engine, World, Tracker, Strokes, Sound, Haptics, View, Tilt, Input, UI, Panel, Gallery, WindowMode, Params, Store, TARGETS, Ghosts };
+window.__zj = { Scene, SCENES, App, Engine, World, Tracker, Strokes, Sound, Haptics, View, Tilt, Input, UI, Panel, Gallery, WindowMode, Params, Store, TARGETS, Ghosts };
 
 App.boot().catch(e => {
   console.error(e);
